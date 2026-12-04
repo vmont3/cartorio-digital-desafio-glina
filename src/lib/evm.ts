@@ -7,15 +7,16 @@ export const HASH_ANCHOR_ABI = parseAbi([
   "function anchorHash(string documentHash, string caseId, string ruleVersion, string destination) returns (bytes32)",
   "event HashAnchored(string documentHash, bytes32 indexed caseHash, string caseId, string ruleVersion, string destination, uint256 anchoredAt, address indexed anchoredBy)",
 ]);
-const contract = process.env.EVM_CONTRACT_ADDRESS as Hex | undefined;
-const transport = () => http(process.env.EVM_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com", { timeout: 10000, retryCount: 1 });
+const contract = process.env.EVM_CONTRACT_ADDRESS?.trim() as Hex | undefined;
+const privateKey = () => process.env.EVM_PRIVATE_KEY?.trim() as Hex | undefined;
+const transport = () => http(process.env.EVM_RPC_URL?.trim() || "https://ethereum-sepolia-rpc.publicnode.com", { timeout: 10000, retryCount: 1 });
 const client = () => createPublicClient({ chain: sepolia, transport: transport() });
-export const isEvmConfigured = () => Boolean(contract && process.env.EVM_PRIVATE_KEY);
+export const isEvmConfigured = () => Boolean(contract && privateKey());
 export type AnchorProof = { hash: string; txHash: Hex; blockNumber: string; caseId: string; ruleVersion: string; destination: string; network: string; explorerUrl: string; signer: string };
 
 export async function chainStatus() {
   if (!isEvmConfigured()) return { configured: false, network: "Ethereum Sepolia", ready: false };
-  const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY as Hex);
+  const account = privateKeyToAccount(privateKey()!);
   const rpc = client();
   const [chainId, balance, bytecode] = await Promise.all([rpc.getChainId(), rpc.getBalance({ address: account.address }), rpc.getBytecode({ address: contract! })]);
   return { configured: true, ready: chainId === sepolia.id && balance > BigInt(100000000000000) && Boolean(bytecode && bytecode !== "0x"), chainId, network: "Ethereum Sepolia", address: account.address, balance: formatEther(balance), contract };
@@ -29,7 +30,7 @@ export async function anchorHashOnChain(input: { documentHash: string; caseId: s
     const key = `proof-${hash}`;
     const existing = await readRecord<AnchorProof>(key);
     if (existing && existing.value.caseId === input.caseId) return existing.value;
-    const account = privateKeyToAccount(process.env.EVM_PRIVATE_KEY as Hex);
+    const account = privateKeyToAccount(privateKey()!);
     const rpc = client();
     if (await rpc.getChainId() !== sepolia.id) throw new Error("WRONG_CHAIN: O RPC precisa estar em Ethereum Sepolia.");
     const budgetKey = `budget-${new Date().toISOString().slice(0, 10)}`;
