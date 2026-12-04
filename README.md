@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Idealização e autoria</strong><br />Vinicius Monteiro<br /><sub>Participação individual · Equipe Quantum Cert — Certificadora Phigital Privada</sub></p>
 
-<p align="center"><a href="https://github.com/vmont3/cartorio-digital-quantum-cert">Código-fonte</a> · <a href="/">Experimentar a demonstração</a> · <a href="/apresentacao.html">Assistir à apresentação</a></p>
+<p align="center"><a href="https://github.com/vmont3/cartorio-digital-quantum-cert">Código-fonte</a> · <a href="https://cartorio-digital-quantum-cert.vercel.app/">Experimentar a demonstração</a> · <a href="https://cartorio-digital-quantum-cert.vercel.app/apresentacao.html">Assistir à apresentação</a></p>
 
 ## A proposta
 

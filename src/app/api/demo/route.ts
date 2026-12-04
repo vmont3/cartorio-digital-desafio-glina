@@ -96,7 +96,17 @@ async function handle(req: NextRequest) {
       } else if (!saved) {
         etag = await writeRecord(key, state);
       }
-      const network = req.method === "GET" ? await chainStatus().catch(() => ({ ready: false, configured: true, network: "Ethereum Sepolia" })) : undefined;
+      const network = req.method === "GET" ? await chainStatus().catch((error: unknown) => {
+        const failure = error as { name?: unknown; code?: unknown; cause?: { code?: unknown; name?: unknown }; status?: unknown };
+        console.error("Sepolia status check failed", {
+          name: typeof failure?.name === "string" ? failure.name : "UnknownError",
+          code: typeof failure?.code === "string" ? failure.code : undefined,
+          causeName: typeof failure?.cause?.name === "string" ? failure.cause.name : undefined,
+          causeCode: typeof failure?.cause?.code === "string" ? failure.cause.code : undefined,
+          status: typeof failure?.status === "number" ? failure.status : undefined,
+        });
+        return { ready: false, configured: true, network: "Ethereum Sepolia" };
+      }) : undefined;
       return NextResponse.json({ success: true, ...publicState(state), network }, { headers: { "Cache-Control": "no-store" } });
     });
   } catch (error) {
