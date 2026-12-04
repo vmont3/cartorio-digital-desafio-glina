@@ -1,0 +1,49 @@
+{
+  "name": "cartorio-digital-sucessao",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Vinicius Monteiro",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0",
+    "zod": "$zod",
+    "postcss": "$postcss",
+    "tmp": "^0.2.7"
+  },
+  "scripts": {
+    "dev": "node scripts/next.mjs dev",
+    "build": "node scripts/next.mjs build",
+    "start": "node scripts/next.mjs start",
+    "deploy:anchor": "node --env-file=.env.local scripts/deploy-anchor.mjs",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "js-sha3": "^0.9.3",
+    "lucide-react": "^0.454.0",
+    "next": "16.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "solc": "^0.8.39",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@next/swc-wasm-nodejs": "16.5.0",
+    "@types/node": "^20.16.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.20",
+    "playwright": "^1.49.1",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^3.4.14",
+    "typescript": "^5.6.3",
+    "vite": "6.4.6",
+    "vitest": "4.1.12"
+  }
+}

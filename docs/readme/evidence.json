@@ -1,0 +1,18 @@
+{
+  "contract": "Scope: local README graphic panels, not the hosted GitHub renderer. Editorial graphite/silver/orange identity, legible desktop and mobile text, decorative motion only, no application changes. References: existing application palette and local screenshots. Primary task: understand the workflow and distinguish evidence from authorization.",
+  "targetViewports": ["1200x900", "390x900"],
+  "accessibility": {"status": "pass", "evidence": "Graphic panels have descriptive title and README alt text; static text remains present independently of animation. Desktop CSS disables decorative animation for prefers-reduced-motion. Mobile graphics are static. Light text on graphite; dark text on orange. These image-only previews have no keyboard or touch controls. GitHub details navigation has not been tested on the hosted renderer."},
+  "responsive": {"status": "pass", "evidence": "Inspected local panel renders at 1200 and 390 CSS pixels. Replaced scaled-down mobile panels with dedicated vertical SVG compositions. Text no longer requires reading desktop labels at miniature sizes. This is an asset preview, not full Markdown rendering."},
+  "contentStates": {
+    "loading": {"status": "not-applicable", "reason": "Static local graphic panels, no asynchronous application state."},
+    "empty": {"status": "not-applicable", "reason": "Fixed editorial content, no user-provided dataset."},
+    "error": {"status": "not-applicable", "reason": "No requests or mutations inside panels; README provides text alternatives for images."},
+    "partial": {"status": "not-applicable", "reason": "Panels are standalone assets; surrounding README repeats the core explanation as text."},
+    "success": {"status": "pass", "evidence": "All preview images decoded successfully in Chromium; local README references exist and no emoji were detected."},
+    "permission": {"status": "not-applicable", "reason": "Public documentation assets contain no permission-dependent interaction."}
+  },
+  "renderedEvidence": [
+    {"viewport": "1200x900", "artifact": "preview-1200.png", "observation": "Desktop editorial opening and three-column concept panel; no clipped headings."},
+    {"viewport": "390x900", "artifact": "preview-390.png", "observation": "Dedicated vertical mobile panels with readable text and stacked concept sections."}
+  ]
+}

@@ -1,0 +1,98 @@
+"use client";
+import { useEffect, useState } from "react";
+import { sha3_512 } from "js-sha3";
+import { evaluateCaseDecision, simulateSettlement } from "@/lib/rules";
+import { DEMO_ACTORS } from "@/lib/authorization";
+import type { AuditLogEntry, SuccessionCase, Role, DestinationChoice } from "@/lib/types";
+import type { AnchorProof } from "@/lib/evm";
+
+type Demo = { cases: SuccessionCase[]; audit: AuditLogEntry[]; proofs: Record<string, AnchorProof>; receipts: Record<string, AnchorProof>; network?: { ready: boolean; network: string; address?: string; balance?: string; contract?: string } };
+const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const labels: Record<string, string> = { INDICACAO_ATIVA: "Indicação aberta", EVENTO_COMUNICADO: "Evento comunicado", EM_CONFERENCIA: "Em conferência", AGUARDANDO_REVISAO_HUMANA: "Aguardando parecer", APROVADO_EXECUCAO: "Pronto para liberar", CONTESTADO: "Contestação em análise", EXECUTADO: "Concluído" };
+
+export default function GuidedDemo() {
+  const [data, setData] = useState<Demo | null>(null);
+  const [selected, setSelected] = useState("CASO-SILVA-001");
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [destination, setDestination] = useState<DestinationChoice>("PORTABILIDADE");
+  const [note, setNote] = useState("Conferi a evidência e as confirmações independentes. A regra B.3 foi atendida neste cenário fictício.");
+  const [hash, setHash] = useState("");
+  const [fileLabel, setFileLabel] = useState("");
+  const [verification, setVerification] = useState("");
+  const [override, setOverride] = useState<Role | "">("");
+  const [lookup, setLookup] = useState("SILVA-02");
+  const [lookupMessage, setLookupMessage] = useState("");
+  const [rows, setRows] = useState<{ syntheticCode: string; displayName: string; percent: string }[]>([]);
+  const [family, setFamily] = useState("Família Costa (fictícia)");
+  const [country, setCountry] = useState("JURISDICAO_A");
+  const [creating, setCreating] = useState(false);
+  const c = data?.cases.find(x => x.id === selected) || data?.cases[0];
+  const decision = c ? evaluateCaseDecision(c) : null;
+  const preview = c ? simulateSettlement(c, destination) : null;
+  const proof = c ? data?.proofs[c.id] : null;
+  const receipt = c ? data?.receipts[c.id] : null;
+
+  async function load() {
+    setBusy("Abrindo sua demonstração"); setError("");
+    try { const r = await fetch("/api/demo", { cache: "no-store" }); const json = await r.json(); if (!r.ok) throw new Error(json.error); setData(json); }
+    catch (e) { setError(e instanceof Error ? e.message : "Não foi possível abrir a demonstração. Tente novamente."); }
+    finally { setBusy(""); }
+  }
+  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    setRows(c?.beneficiaries.map(b => ({ syntheticCode: b.syntheticCode, displayName: b.displayName, percent: String(b.basisPoints / 100) })) || []);
+    setHash(""); setFileLabel(""); setVerification(""); setCreating(false);
+  }, [c?.id, c?.instructionVersion]);
+
+  async function act(action: string, role: Role, extra: Record<string, unknown> = {}) {
+    if (busy) return;
+    setBusy(action === "evidence" || action === "execute" ? "Aguardando confirmação da rede. Pode levar até 45 segundos" : "Registrando a etapa");
+    setError(""); setMessage("");
+    try {
+      const r = await fetch("/api/demo", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, role: override || role, caseId: c?.id, version: c?.lockVersion, ...extra }) });
+      const json = await r.json();
+      if (!r.ok) throw new Error(json.error);
+      setData(current => ({ ...json, network: current?.network }));
+      setMessage(action === "evidence" || action === "execute" ? "Registro confirmado em Ethereum Sepolia. Abra o comprovante para conferir." : "Etapa registrada. O próximo passo está disponível abaixo.");
+      if (action === "create") { setSelected(json.cases.at(-1).id); setCreating(false); }
+    } catch (e) { setError(e instanceof Error ? e.message : "Conexão interrompida. Recarregue para conferir o estado antes de repetir."); }
+    finally { setBusy(""); }
+  }
+  async function verify(value: string) {
+    setBusy("Conferindo o recibo diretamente na rede"); setError(""); setVerification("");
+    try { const r = await fetch(`/api/verify/${value}`); const json = await r.json(); if (!r.ok || !json.verified) throw new Error(json.error || "O recibo não foi validado."); setVerification(`Confirmado na rede: bloco ${json.blockNumber}. O hash e o emissor correspondem ao evento do contrato.`); }
+    catch (e) { setError(e instanceof Error ? e.message : "Consulta indisponível. Tente novamente."); }
+    finally { setBusy(""); }
+  }
+  function findBeneficiary() {
+    const target = data?.cases.flatMap(item => item.beneficiaries.map(b => ({ b, item }))).find(({ b }) => b.syntheticCode.toUpperCase() === lookup.trim().toUpperCase());
+    setLookupMessage(target ? `${target.b.displayName}: ${target.b.basisPoints / 100}% das cotas de ${target.item.familyLabel}. ${target.b.unawareOfBenefit ? "Neste exemplo, o beneficiário ainda não sabia da indicação." : "Indicação localizada."}` : "Nenhuma indicação encontrada. Experimente SILVA-02 ou OLIV-01.");
+    if (target) setSelected(target.item.id);
+  }
+  const roleButton = (text: string, action: string, role: Role, disabled = false, extra: Record<string, unknown> = {}) => <button disabled={Boolean(busy) || disabled} onClick={() => void act(action, role, extra)}>{text}</button>;
+
+  return <main className="demo-shell">
+    <header className="demo-top"><a href="/" className="brand">QUANTUM CERT <span>/ CARTÓRIO DIGITAL</span></a><nav aria-label="Navegação principal"><a href="/apresentacao.html">Apresentação</a><a href="#verificar">Conferir registro</a><a href="https://github.com/vmont3/cartorio-digital-quantum-cert" target="_blank" rel="noreferrer">Código</a></nav></header>
+    <section className="demo-intro"><div><p className="eyebrow">SUCESSÃO DE COTAS · HACKLAB GLINA / D–6</p><h1>Uma decisão clara.<br /><em>Um registro verificável.</em></h1><p>Descubra quem foi indicado, confira as condições e acompanhe a liberação. Você experimenta cada papel com dados fictícios, sem conta, senha ou carteira.</p><p className="subtle">Idealização e autoria: Vinicius Monteiro · Quantum Cert</p></div><aside className="lina-guide"><img src="/lina/explicando.png" width="190" height="190" alt="Lina, anfitriã da demonstração" /><p>Eu acompanho você. Escolha uma família e avance pelos passos. Os registros na rede são reais; os documentos e valores são de demonstração.</p></aside></section>
+    <div className="network-line"><span className={data?.network?.ready ? "network-dot ready" : "network-dot"} />{data?.network?.ready ? "Ethereum Sepolia disponível" : "Verificando disponibilidade da rede"}<span>Sessão individual · seus testes não alteram os de outras pessoas</span><button className="text-button" disabled={Boolean(busy)} onClick={() => void load()}>Atualizar</button></div>
+    <div role="status" aria-live="polite" className={busy || message ? "notice" : ""}>{busy || message}</div>
+    {error && <div role="alert" className="notice error">{error}<button className="text-button" onClick={() => void load()} disabled={Boolean(busy)}>Conferir estado atual</button></div>}
+    {!data && !busy && <button onClick={() => void load()}>Abrir demonstração</button>}
+    {data && c && <>
+      <section className="family-grid" aria-label="Escolha um cenário">{data.cases.map(item => <button key={item.id} className={`family ${item.id === c.id ? "selected" : ""}`} aria-pressed={item.id === c.id} onClick={() => { setSelected(item.id); setMessage(""); setError(""); }}><span className="eyebrow">{item.jurisdiction === "JURISDICAO_A" ? "01 / AURORA" : "02 / BOREAL"}</span><strong>{item.familyLabel.split(" · ")[0]}</strong><span>{item.jurisdiction === "JURISDICAO_A" ? "Duas confirmações independentes" : "Duas confirmações e parecer do analista"}</span><small>{labels[item.state]}</small></button>)}</section>
+      <details className="panel"><summary>Descobrir uma indicação pelo código do beneficiário</summary><p>Imagine que você ainda não sabe que foi indicado. Este código é fictício e já está disponível para o teste.</p><div className="inline-form"><label>Código<input value={lookup} onChange={e => setLookup(e.target.value)} /></label><button onClick={findBeneficiary}>Consultar indicação</button></div><p role="status">{lookupMessage}</p></details>
+      <section className="panel"><div className="section-heading"><div><p className="eyebrow">ANTES DO EVENTO</p><h2>A indicação e seu histórico</h2></div><span>Versão {c.instructionVersion} · {c.totalQuotas} cotas</span></div><div className="allocation">{c.beneficiaries.map(b => <div key={b.id}><span>{b.displayName}</span><strong>{b.basisPoints / 100}%</strong><small>{b.syntheticCode}</small></div>)}</div><details><summary>Consultar versões anteriores ({c.previousVersions.length})</summary>{c.previousVersions.length ? c.previousVersions.map(v => <p key={v.version}>Versão {v.version}: {v.beneficiaries.map(b => `${b.displayName} (${b.basisPoints / 100}%)`).join(", ")}. Substituída em {new Date(v.revokedAt).toLocaleDateString("pt-BR")}.</p>) : <p>Esta é a primeira indicação.</p>}</details><details><summary>Cadastrar outra família ou alterar uma indicação</summary><p>O titular pode alterar a distribuição antes de comunicar o evento. Depois disso, a indicação fica bloqueada para preservar a análise.</p><label><input type="checkbox" checked={creating} onChange={e => setCreating(e.target.checked)} /> Cadastrar uma nova família</label>{creating && <div className="inline-form"><label>Família fictícia<input value={family} onChange={e => setFamily(e.target.value)} maxLength={80} /></label><label>País fictício<select value={country} onChange={e => setCountry(e.target.value)}><option value="JURISDICAO_A">Aurora</option><option value="JURISDICAO_B">Boreal</option></select></label></div>}{rows.map((row, i) => <div className="edit-row" key={i}><label>Nome fictício<input value={row.displayName} onChange={e => setRows(rows.map((x, j) => i === j ? { ...x, displayName: e.target.value } : x))} /></label><label>Código<input value={row.syntheticCode} onChange={e => setRows(rows.map((x, j) => i === j ? { ...x, syntheticCode: e.target.value } : x))} /></label><label>Percentual<input type="number" min="0.01" max="100" step="0.01" value={row.percent} onChange={e => setRows(rows.map((x, j) => i === j ? { ...x, percent: e.target.value } : x))} /></label><button className="text-button" aria-label={`Remover beneficiário ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => i !== j))}>Remover</button></div>)}<p>Total: {rows.reduce((sum, row) => sum + Number(row.percent || 0), 0).toFixed(2)}%</p><div className="actions"><button className="secondary" onClick={() => setRows([...rows, { displayName: "Pessoa fictícia", syntheticCode: `DEMO-${rows.length + 1}`, percent: "0" }])}>Adicionar beneficiário</button>{roleButton(creating ? "Criar indicação" : "Salvar nova versão", creating ? "create" : "replace", "TITULAR", !creating && c.state !== "INDICACAO_ATIVA", { familyLabel: family, jurisdiction: country, beneficiaries: rows.map(r => ({ syntheticCode: r.syntheticCode, displayName: r.displayName, basisPoints: Math.round(Number(r.percent) * 100) })) })}</div></details></section>
+      <section className="journey" aria-label="Percurso de avaliação">
+        <article className="panel step"><span className="step-number">01</span><div><p className="eyebrow">BENEFICIÁRIO</p><h2>Comunicar o evento</h2><p>O beneficiário informa que a análise sucessória deve começar. Isso preserva a versão da indicação que será examinada.</p>{roleButton(c.eventReportedAt ? "Evento comunicado" : "Comunicar evento fictício", "report", "BENEFICIARIO", c.state !== "INDICACAO_ATIVA")}</div></article>
+        <article className="panel step"><span className="step-number">02</span><div><p className="eyebrow">BENEFICIÁRIO · REGISTRO REAL</p><h2>Registrar a evidência</h2><p>Use o comprovante fictício já preparado. Seu resumo digital, chamado hash, será registrado em Sepolia. O documento fica fora da rede.</p><details><summary>Usar um arquivo fictício próprio (opcional)</summary><label>Arquivo de até 2 MB<input type="file" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; if (file.size > 2 * 1024 * 1024) { setError("Escolha um arquivo de até 2 MB."); return; } setHash(sha3_512(await file.arrayBuffer())); setFileLabel(file.name); }} /></label><p>{fileLabel ? `Hash calculado sobre os bytes do arquivo: ${fileLabel}` : "Nenhum arquivo é necessário para completar o teste."}</p>{hash && <code className="hash">{hash}</code>}</details>{roleButton(c.evidences.length ? "Evidência registrada" : "Registrar comprovante em Sepolia", "evidence", "BENEFICIARIO", !c.eventReportedAt || Boolean(c.evidences.length) || c.state === "CONTESTADO", hash ? { hash } : {})}{proof && c.evidences.length > 0 && <p><a target="_blank" rel="noreferrer" href={proof.explorerUrl}>Abrir transação da evidência no explorador</a></p>}</div></article>
+        <article className="panel step"><span className="step-number">03</span><div><p className="eyebrow">TESTEMUNHAS E ANALISTA</p><h2>Conferir os requisitos</h2><p>Cada botão representa um participante fictício diferente. Em Boreal, um analista também precisa justificar o parecer.</p><div className="actions">{roleButton("Confirmar como testemunha 1", "witness1", "TESTEMUNHA_1", !c.evidences.length || c.witnessConfirmations.some(w => w.witnessActorId === DEMO_ACTORS.TESTEMUNHA_1.actorId) || c.state === "CONTESTADO")}{roleButton("Confirmar como testemunha 2", "witness2", "TESTEMUNHA_2", !c.evidences.length || c.witnessConfirmations.some(w => w.witnessActorId === DEMO_ACTORS.TESTEMUNHA_2.actorId) || c.state === "CONTESTADO")}</div><p>{c.witnessConfirmations.length} de 2 confirmações registradas.</p>{c.jurisdiction === "JURISDICAO_B" && <><label>Parecer do analista<textarea value={note} onChange={e => setNote(e.target.value)} maxLength={500} /></label><div className="actions">{roleButton("Aprovar com parecer", "review", "ANALISTA", c.witnessConfirmations.length < 2 || ["EXECUTADO", "CONTESTADO"].includes(c.state), { note })}{roleButton("Recusar com parecer", "reject", "ANALISTA", c.witnessConfirmations.length < 2 || ["EXECUTADO", "CONTESTADO"].includes(c.state), { note })}</div></>}{c.analystReview && <blockquote>{c.analystReview.decision === "APPROVED" ? "Aprovado" : "Recusado"}: {c.analystReview.note}</blockquote>}<p className="decision">{decision?.jurisdictionRuleValid.detail}</p></div></article>
+        <article className="panel step"><span className="step-number">04</span><div><p className="eyebrow">EXECUTOR</p><h2>Escolher o destino</h2><p>Portabilidade mantém as cotas. Resgate calcula o valor de saída e a taxa do cenário. A decisão recebe um registro real; não há dinheiro real ou transferência de ativos.</p><label>Destino<select value={destination} onChange={e => setDestination(e.target.value as DestinationChoice)} disabled={c.state === "EXECUTADO"}><option value="PORTABILIDADE">Portabilidade · manter cotas</option><option value="RESGATE">Resgate · calcular saída</option></select></label>{preview && <div className="numbers"><div><span>Valor fictício</span><strong>{money(preview.grossAmountBrl)}</strong></div><div><span>Taxa do cenário</span><strong>{money(preview.penaltyBrl)}</strong></div><div><span>Resultado</span><strong>{money(preview.netAmountBrl)}</strong></div></div>}<p>{preview?.formulaText}</p>{roleButton(c.execution ? "Decisão registrada" : "Concluir e registrar decisão", "execute", "EXECUTOR", !decision?.canExecuteNow, { destination })}{!decision?.canExecuteNow && !c.execution && <p className="subtle">Complete as etapas anteriores para liberar esta ação.</p>}{c.execution && <div className="result"><h3>Resultado da partilha</h3>{c.execution.distribution.map(b => <p key={b.syntheticCode}>{b.displayName} · {b.percent}% <strong>{money(b.netShareBrl)}</strong></p>)}<p>Total líquido: {money(c.execution.netAmountBrl)} · {c.execution.destination === "RESGATE" ? "Resgate" : "Portabilidade"}</p>{receipt && <a href={receipt.explorerUrl} target="_blank" rel="noreferrer">Conferir a transação da decisão</a>}</div>}</div></article>
+      </section>
+      <section id="verificar" className="panel"><p className="eyebrow">05 / PROVA E AUDITORIA</p><h2>Confira por conta própria</h2><p>A consulta lê o recibo da transação e confere o evento do contrato. Um hash confirma o registro; a autenticidade jurídica depende de análise externa.</p>{[proof && c.evidences.length ? proof : null, receipt].filter(Boolean).map(p => <div className="proof" key={p!.txHash}><strong>{p!.destination === "EVIDENCE" ? "Evidência documental" : "Decisão de liberação"}</strong><code className="hash">{p!.hash}</code><span>Bloco {p!.blockNumber}</span><div className="actions"><a href={p!.explorerUrl} target="_blank" rel="noreferrer">Ver no explorador</a><button className="secondary" disabled={Boolean(busy)} onClick={() => void verify(p!.hash)}>Conferir recibo na rede</button></div></div>)}{!proof && !receipt && <p>Os comprovantes aparecerão aqui depois do registro.</p>}<p role="status">{verification}</p><details><summary>Trilha das ações desta sessão ({data.audit.length})</summary><ol className="audit">{data.audit.map(log => <li key={log.id}><time>{new Date(log.timestamp).toLocaleTimeString("pt-BR")}</time><span>{log.action.replaceAll("_", " ")} · {log.actorRole}<small>{log.reasonCode} · {log.outcome === "ALLOWED" ? "Permitido" : "Bloqueado"}</small></span></li>)}</ol></details></section>
+      <details className="panel"><summary>Explorar bloqueios, regras e papéis</summary><p>Uma contestação interrompe o caso. Para continuar outro cenário, escolha outra família ou reinicie a sessão.</p><div className="actions">{roleButton("Contestar este caso", "contest", "BENEFICIARIO", c.state === "EXECUTADO", { note: "Divergência fictícia apresentada pelo beneficiário." })}{roleButton("Reiniciar somente minha demonstração", "reset", "BENEFICIARIO")}</div><label>Papel para testes de permissão<select value={override} onChange={e => setOverride(e.target.value as Role | "")}><option value="">Usar o papel indicado em cada etapa</option>{Object.values(DEMO_ACTORS).map(actor => <option key={actor.role} value={actor.role}>{actor.label}</option>)}</select></label><p>Escolha “Beneficiário” e tente aprovar um parecer para observar a recusa do servidor. O seletor representa pessoas fictícias; não é um mecanismo de identidade real.</p><div className="country-compare"><p><strong>Aurora / A:</strong> evidência, duas confirmações e ausência de contestação. Resgate: 1,5% de taxa fictícia.</p><p><strong>Boreal / B:</strong> acrescenta parecer obrigatório do analista. Resgate: 2% de taxa fictícia. Portabilidade: 0% nos dois cenários.</p></div></details>
+    </>}
+    <footer>Vinicius Monteiro · Equipe Quantum Cert — Certificadora Phigital Privada<br />Protótipo D–6 · Dados e regras fictícios · Registros em Ethereum Sepolia<br /><a href="/apresentacao.html">Conheça a proposta e os limites</a></footer>
+  </main>;
+}

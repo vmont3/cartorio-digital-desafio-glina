@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-labelledby="title desc">
+<title id="title">Três verificações antes da liberação</title><desc id="desc">Integridade compara hashes; jurisdição verifica requisitos; autorização verifica o papel. A liberação depende das três.</desc>
+<rect width="1200" height="330" rx="8" fill="#1E1F21"/>
+<style>text{fill:#ECEEF1}.number{font:italic 42px Georgia,serif;fill:#FF5A1F}.title{font:28px Georgia,serif}.copy{font:17px 'Trebuchet MS',sans-serif;fill:#bdc0c4}.small{font:12px 'Trebuchet MS',sans-serif;letter-spacing:2px}</style>
+<path d="M400 42V251M800 42V251" stroke="#ECEEF1" stroke-opacity=".15"/>
+<g transform="translate(36 58)"><text class="number">01</text><text y="54" class="title">Integridade</text><text y="94" class="copy">O conteúdo corresponde</text><text y="120" class="copy">ao hash registrado?</text><text y="166" class="small">SHA3-512 / SEPOLIA</text></g>
+<g transform="translate(436 58)"><text class="number">02</text><text y="54" class="title">Jurisdição</text><text y="94" class="copy">Os requisitos desta</text><text y="120" class="copy">hipótese foram cumpridos?</text><text y="166" class="small">REGRAS A E B / PARECER</text></g>
+<g transform="translate(836 58)"><text class="number">03</text><text y="54" class="title">Autorização</text><text y="94" class="copy">Este perfil pode realizar</text><text y="120" class="copy">a ação solicitada?</text><text y="166" class="small">PAPÉIS / SEGREGAÇÃO</text></g>
+<rect x="0" y="276" width="1200" height="54" fill="#FF5A1F"/><text x="36" y="310" style="font:18px 'Trebuchet MS',sans-serif;fill:#1E1F21">A existência de um hash na rede, por si só, não autoriza a sucessão.</text>
+</svg>

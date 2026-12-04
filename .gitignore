@@ -1,0 +1,16 @@
+node_modules
+.next*
+out
+.env
+.env.local
+coverage
+.DS_Store
+.env.*
+!.env.example
+.vercel
+.demo-data
+*.tsbuildinfo
+docs/readme/preview-*.png
+docs/screenshots/
+src/components/Code_Generated_Image*.png
+edital-extraido.txt

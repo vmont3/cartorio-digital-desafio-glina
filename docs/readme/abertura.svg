@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+<title id="title">Cartório Digital. Uma sucessão precisa deixar um caminho verificável.</title>
+<desc id="desc">Dossiê do desafio D-6. Cadastro, evidência, regra e registro público em Ethereum Sepolia.</desc>
+<defs>
+  <radialGradient id="light"><stop stop-color="#FF5A1F" stop-opacity=".24"/><stop offset="1" stop-color="#1E1F21" stop-opacity="0"/></radialGradient>
+  <linearGradient id="edge"><stop stop-color="#FF5A1F" stop-opacity="0"/><stop offset=".5" stop-color="#FF5A1F"/><stop offset="1" stop-color="#FF5A1F" stop-opacity="0"/></linearGradient>
+  <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#ECEEF1" stroke-opacity=".035"/></pattern>
+</defs>
+<style>
+ text{fill:#ECEEF1} .label{font:12px 'Trebuchet MS',sans-serif;letter-spacing:3px}.body{font:18px 'Trebuchet MS',sans-serif}.title{font:58px Georgia,serif}.muted{fill:#b7b9bd}
+ .beam{animation:travel 9s ease-in-out infinite}.halo{animation:breathe 9s ease-in-out infinite}
+ @keyframes travel{0%,15%{transform:translateX(-270px);opacity:0}30%{opacity:1}80%,100%{transform:translateX(850px);opacity:0}}
+ @keyframes breathe{50%{opacity:.45}}
+ @media(prefers-reduced-motion:reduce){.beam,.halo{animation:none}.beam{opacity:0}}
+</style>
+<rect width="1200" height="520" rx="8" fill="#1E1F21"/>
+<rect width="1200" height="520" fill="url(#grid)"/>
+<ellipse class="halo" cx="1050" cy="240" rx="470" ry="350" fill="url(#light)"/>
+<path d="M56 64H1104" stroke="#ECEEF1" stroke-opacity=".18"/>
+<text x="56" y="44" class="label">CARTÓRIO DIGITAL</text><text x="860" y="44" class="label muted">GLINA / D–6 / 2026</text>
+<text x="56" y="132" class="label" style="fill:#FF5A1F">ESTUDO APLICADO · SUCESSÃO DE COTAS</text>
+<text x="56" y="213" class="title">Uma sucessão precisa</text>
+<text x="56" y="281" class="title">deixar um caminho verificável.</text>
+<text x="58" y="332" class="body muted">Quem recebe. Qual regra se aplica. O que foi registrado.</text>
+<path d="M58 401H1140" stroke="#ECEEF1" stroke-opacity=".2"/>
+<path class="beam" d="M58 401H340" stroke="url(#edge)" stroke-width="3"/>
+<g fill="#FF5A1F"><circle cx="58" cy="401" r="4"/><circle cx="350" cy="401" r="4"/><circle cx="642" cy="401" r="4"/><circle cx="934" cy="401" r="4"/></g>
+<g class="label"><text x="58" y="439">01 / INDICAÇÃO</text><text x="350" y="439">02 / EVIDÊNCIA</text><text x="642" y="439">03 / DECISÃO</text><text x="934" y="439">04 / REGISTRO</text></g>
+<text x="58" y="483" class="body muted" style="font-size:13px">Duas famílias fictícias. Regras de laboratório. Ancoragem real em Ethereum Sepolia.</text>
+</svg>
