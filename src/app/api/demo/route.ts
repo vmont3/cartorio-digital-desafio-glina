@@ -117,7 +117,7 @@ async function handle(req: NextRequest) {
         const failure = error as { name?: unknown; code?: unknown; cause?: { code?: unknown; name?: unknown }; status?: unknown };
         console.error("Sepolia status check failed", {
           name: typeof failure?.name === "string" ? failure.name : "UnknownError",
-          message: error instanceof Error ? error.message.replace(/https?:\/\/\S+/g, "[RPC endpoint]").replace(/0x[0-9a-f]{64}/gi, "[redacted]").slice(0, 120) : "Unknown failure",
+          message: error instanceof Error ? error.message.replace(/https?:\/\/\S+/g, "[RPC endpoint]").replace(/0x[0-9a-f]{64}/gi, "[redacted]").slice(0, 500) : "Unknown failure",
           code: typeof failure?.code === "string" ? failure.code : undefined,
           causeName: typeof failure?.cause?.name === "string" ? failure.cause.name : undefined,
           causeCode: typeof failure?.cause?.code === "string" ? failure.cause.code : undefined,
