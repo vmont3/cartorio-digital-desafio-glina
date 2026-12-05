@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { sha3_512 } from "js-sha3";
-import { evaluateCaseDecision, simulateSettlement, JURISDICTION_RULES } from "@/lib/rules";
+import { evaluateCaseDecision, getCaseRequirements, simulateSettlement } from "@/lib/rules";
 import { DEMO_ACTORS } from "@/lib/authorization";
 import type { AuditLogEntry, SuccessionCase, Role, DestinationChoice } from "@/lib/types";
 import type { AnchorProof } from "@/lib/evm";
@@ -24,14 +24,18 @@ export default function GuidedDemo() {
   const [override, setOverride] = useState<Role | "">("");
   const [lookup, setLookup] = useState("SILVA-02");
   const [lookupMessage, setLookupMessage] = useState("");
-  const [rows, setRows] = useState<{ syntheticCode: string; displayName: string; percent: string }[]>([]);
+  const [rows, setRows] = useState<{ syntheticCode: string; displayName: string; percent: string; jurisdiction?: "JURISDICAO_A" | "JURISDICAO_B" }[]>([]);
+  const [contestResolutionNote, setContestResolutionNote] = useState("");
   const [family, setFamily] = useState("Família Costa (fictícia)");
   const [country, setCountry] = useState("JURISDICAO_A");
   const [creating, setCreating] = useState(false);
   const c = data?.cases.find(x => x.id === selected) || data?.cases[0];
   const decision = c ? evaluateCaseDecision(c) : null;
-  const nextEvidenceType = c ? JURISDICTION_RULES[c.jurisdiction].requiredEvidenceTypes.find(type => !c.evidences.some(e => e.docType === type)) : undefined;
-  const evidenceComplete = Boolean(c && JURISDICTION_RULES[c.jurisdiction].requiredEvidenceTypes.every(type => c.evidences.some(e => e.docType === type)));
+  const requirements = c ? getCaseRequirements(c) : null;
+  const nextEvidenceType = c && requirements ? requirements.requiredEvidenceTypes.find(type => !c.evidences.some(e => e.docType === type)) : undefined;
+  const evidenceComplete = Boolean(c && requirements && requirements.requiredEvidenceTypes.every(type => c.evidences.some(e => e.docType === type)));
+  const contestationDeadline = c?.eventReportedAt && requirements ? new Date(new Date(c.eventReportedAt).getTime() + requirements.contestationWindowHours * 60 * 60 * 1000) : null;
+  const contestationAvailable = Boolean(c && c.eventReportedAt && !c.contestation && !["EXECUTADO", "REVOGADA"].includes(c.state));
   const preview = c ? simulateSettlement(c, destination) : null;
   const proof = c ? data?.proofs[c.id] : null;
   const receipt = c ? data?.receipts[c.id] : null;
@@ -44,12 +48,18 @@ export default function GuidedDemo() {
   }
   useEffect(() => { void load(); }, []);
   useEffect(() => {
-    setRows(c?.beneficiaries.map(b => ({ syntheticCode: b.syntheticCode, displayName: b.displayName, percent: String(b.basisPoints / 100) })) || []);
+    setRows(c?.beneficiaries.map(b => ({ syntheticCode: b.syntheticCode, displayName: b.displayName, percent: String(b.basisPoints / 100), jurisdiction: b.jurisdiction || c.jurisdiction })) || []);
     setHash(""); setFileLabel(""); setVerification(""); setCreating(false);
   }, [c?.id, c?.instructionVersion]);
 
   async function act(action: string, role: Role, extra: Record<string, unknown> = {}) {
     if (busy) return;
+    if ((action === "create" || action === "replace") && Array.isArray(extra.beneficiaries)) {
+      extra = { ...extra, beneficiaries: extra.beneficiaries.map((entry, index) => {
+        const beneficiary = entry as { syntheticCode: string; displayName: string; basisPoints: number; jurisdiction?: "JURISDICAO_A" | "JURISDICAO_B" };
+        return { ...beneficiary, jurisdiction: beneficiary.jurisdiction || rows[index]?.jurisdiction || (action === "create" ? country : c?.jurisdiction) || "JURISDICAO_A" };
+      }) };
+    }
     setBusy(action === "evidence" || action === "execute" ? "Aguardando confirmação da rede. Pode levar até 45 segundos" : "Registrando a etapa");
     setError(""); setMessage("");
     try {
@@ -95,6 +105,37 @@ export default function GuidedDemo() {
       </section>
       <section id="verificar" className="panel"><p className="eyebrow">05 / PROVA E AUDITORIA</p><h2>Confira por conta própria</h2><p>A consulta lê o recibo da transação e confere o evento do contrato. Um hash confirma o registro; a autenticidade jurídica depende de análise externa.</p>{[proof && c.evidences.length ? proof : null, receipt].filter(Boolean).map(p => <div className="proof" key={p!.txHash}><strong>{p!.destination === "EVIDENCE" ? "Evidência documental" : "Decisão de liberação"}</strong><code className="hash">{p!.hash}</code><span>Bloco {p!.blockNumber}</span><div className="actions"><a href={p!.explorerUrl} target="_blank" rel="noreferrer">Ver no explorador</a><button className="secondary" disabled={Boolean(busy)} onClick={() => void verify(p!.hash)}>Conferir recibo na rede</button></div></div>)}{!proof && !receipt && <p>Os comprovantes aparecerão aqui depois do registro.</p>}<p role="status">{verification}</p><details><summary>Trilha das ações desta sessão ({data.audit.length})</summary><ol className="audit">{data.audit.map(log => <li key={log.id}><time>{new Date(log.timestamp).toLocaleTimeString("pt-BR")}</time><span>{log.action.replaceAll("_", " ")} · {log.actorRole}<small>{log.reasonCode} · {log.outcome === "ALLOWED" ? "Permitido" : "Bloqueado"}</small></span></li>)}</ol></details></section>
       <details className="panel"><summary>Explorar bloqueios, regras e papéis</summary><p>Uma contestação interrompe o caso. Para continuar outro cenário, escolha outra família ou reinicie a sessão.</p><div className="actions">{roleButton("Contestar este caso", "contest", "BENEFICIARIO", c.state === "EXECUTADO", { note: "Divergência fictícia apresentada pelo beneficiário." })}{roleButton("Reiniciar somente minha demonstração", "reset", "BENEFICIARIO")}</div><label>Papel para testes de permissão<select value={override} onChange={e => setOverride(e.target.value as Role | "")}><option value="">Usar o papel indicado em cada etapa</option>{Object.values(DEMO_ACTORS).map(actor => <option key={actor.role} value={actor.role}>{actor.label}</option>)}</select></label><p>Escolha “Beneficiário” e tente aprovar um parecer para observar a recusa do servidor. O seletor representa pessoas fictícias; não é um mecanismo de identidade real.</p><div className="country-compare"><p><strong>Aurora / A:</strong> evidência, duas confirmações e ausência de contestação. Resgate: 1,5% de taxa fictícia.</p><p><strong>Boreal / B:</strong> acrescenta parecer obrigatório do analista. Resgate: 2% de taxa fictícia. Portabilidade: 0% nos dois cenários.</p></div></details>
+    </>}
+    {data && c && requirements && <>
+      <section className="panel">
+        <p className="eyebrow">REGRAS ENTRE JURISDIÇÕES</p>
+        <h2>Uma análise considera o país da estrutura e o de cada beneficiário</h2>
+        <p>Estrutura: {c.jurisdiction === "JURISDICAO_A" ? "Aurora" : "Boreal"}. Regras combinadas: {requirements.ruleVersions.map(item => `${item.jurisdiction} ${item.version}`).join(" + ")}.</p>
+        <p>{requirements.isCrossBorder ? "Há beneficiários em jurisdição diferente da estrutura. Aplicamos a união de documentos, o maior quórum exigido e revisão humana quando qualquer regra aplicável a requer." : "Neste caso, estrutura e beneficiários estão na mesma jurisdição."} O prazo de contestação usa o menor prazo entre as regras fictícias aplicáveis ({requirements.contestationWindowHours} horas, contado da comunicação do evento). Taxa de resgate e portabilidade seguem a jurisdição da estrutura.</p>
+        <div className="country-compare">{c.beneficiaries.map((beneficiary, index) => <p key={beneficiary.id}>{beneficiary.displayName}: {(beneficiary.jurisdiction || c.jurisdiction) === "JURISDICAO_A" ? "Aurora" : "Boreal"} · {beneficiary.basisPoints / 100}%</p>)}</div>
+        {c.state === "INDICACAO_ATIVA" && <>
+          <p>Antes do evento, você pode testar outro país por beneficiário. A atualização cria uma nova versão da indicação.</p>
+          {rows.map((row, index) => <label key={`${row.syntheticCode}-${index}`}>País de {row.displayName || `beneficiário ${index + 1}`}<select value={row.jurisdiction || c.jurisdiction} onChange={event => setRows(rows.map((item, itemIndex) => itemIndex === index ? { ...item, jurisdiction: event.target.value as "JURISDICAO_A" | "JURISDICAO_B" } : item))}><option value="JURISDICAO_A">Aurora</option><option value="JURISDICAO_B">Boreal</option></select></label>)}
+          {roleButton("Salvar países e distribuição", "replace", "TITULAR", rows.length === 0, { beneficiaries: rows.map(row => ({ syntheticCode: row.syntheticCode, displayName: row.displayName, basisPoints: Math.round(Number(row.percent) * 100), jurisdiction: row.jurisdiction || c.jurisdiction })) })}
+        </>}
+        {requirements.isCrossBorder && c.jurisdiction === "JURISDICAO_A" && <div>
+          <p>A jurisdição do beneficiário Boreal exige revisão humana conjunta após o quórum de {requirements.requiredIndependentConfirmations} testemunhas.</p>
+          <label>Parecer do analista<textarea value={note} onChange={event => setNote(event.target.value)} maxLength={500} /></label>
+          <div className="actions">{roleButton("Aprovar com parecer", "review", "ANALISTA", c.witnessConfirmations.length < requirements.requiredIndependentConfirmations || ["EXECUTADO", "CONTESTADO"].includes(c.state), { note })}{roleButton("Recusar com parecer", "reject", "ANALISTA", c.witnessConfirmations.length < requirements.requiredIndependentConfirmations || ["EXECUTADO", "CONTESTADO"].includes(c.state), { note })}</div>
+        </div>}
+      </section>
+      <section className="panel">
+        <p className="eyebrow">CONTESTAÇÃO COM PRAZO E RESOLUÇÃO</p>
+        <h2>O prazo é aplicado pelo servidor</h2>
+        {contestationDeadline && <p>Prazo: {requirements.contestationWindowHours} horas após a comunicação · encerra em {contestationDeadline.toLocaleString("pt-BR")}.</p>}
+        {!c.eventReportedAt && <p>O prazo começa quando o evento fictício é comunicado.</p>}
+        {c.contestation && <p>Estado: {c.contestation.status === "OPEN" ? "aguarda analista" : c.contestation.status === "DISMISSED" ? "contestação rejeitada; fluxo retomado" : "contestação acolhida; liberação permanece bloqueada"}. {c.contestation.resolutionNote}</p>}
+        {c.contestation?.status === "OPEN" && <>
+          <label>Fundamentação da resolução<textarea value={contestResolutionNote} onChange={event => setContestResolutionNote(event.target.value)} maxLength={500} /></label>
+          <div className="actions">{roleButton("Rejeitar contestação e retomar análise", "resolveContest", "ANALISTA", contestResolutionNote.trim().length < 10, { resolution: "DISMISSED", note: contestResolutionNote })}{roleButton("Acolher contestação e manter bloqueio", "resolveContest", "ANALISTA", contestResolutionNote.trim().length < 10, { resolution: "UPHELD", note: contestResolutionNote })}</div>
+        </>}
+        {!c.contestation && <>{roleButton("Abrir contestação", "contest", "BENEFICIARIO", !contestationAvailable, { note: "Divergência fictícia apresentada pelo beneficiário." })}{contestationDeadline && Date.now() > contestationDeadline.getTime() && <p role="status">O prazo estimado terminou. O servidor valida a data oficial do evento e recusará novas contestações se a janela tiver expirado.</p>}</>}
+      </section>
     </>}
     <footer>Vinicius Monteiro · Vmont<br />Protótipo D–6 · Dados e regras fictícios · Rede de teste Ethereum Sepolia<br /><a href="/apresentacao.html">Conheça a proposta e os limites</a></footer>
   </main>;

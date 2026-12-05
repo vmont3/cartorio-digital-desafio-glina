@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { sha3_512 } from "js-sha3";
 import { ActorContext, ActionName, checkAuthorization } from "./authorization";
-import { evaluateCaseDecision, JURISDICTION_RULES, simulateSettlement, validateBeneficiaries } from "./rules";
+import { evaluateCaseDecision, getCaseRequirements, JURISDICTION_RULES, simulateSettlement, validateBeneficiaries } from "./rules";
 import {
   AuditLogEntry,
   BeneficiaryAllocation,
@@ -33,6 +33,7 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
       {
         id: "b2",
         syntheticCode: "SILVA-02",
+        jurisdiction: "JURISDICAO_A",
         displayName: "João (Fictício · Não sabia que era beneficiário)",
         unawareOfBenefit: true,
         basisPoints: 3000,
@@ -280,6 +281,7 @@ export class CartorioEngine {
         syntheticCode: string;
         displayName: string;
         basisPoints: number;
+        jurisdiction?: JurisdictionCode;
         unawareOfBenefit?: boolean;
       }[];
     }
@@ -320,6 +322,7 @@ export class CartorioEngine {
         id: `ben-${idx + 1}-${crypto.randomUUID().slice(0, 4)}`,
         syntheticCode: b.syntheticCode.trim().toUpperCase(),
         displayName: b.displayName.trim(),
+        jurisdiction: b.jurisdiction || input.jurisdiction,
         basisPoints: b.basisPoints,
         unawareOfBenefit: Boolean(b.unawareOfBenefit),
       })),
@@ -347,7 +350,7 @@ export class CartorioEngine {
   public updateOrRevokeIndication(
     actor: ActorContext,
     caseId: string,
-    newBeneficiaries: { syntheticCode: string; displayName: string; basisPoints: number }[],
+    newBeneficiaries: { syntheticCode: string; displayName: string; basisPoints: number; jurisdiction?: JurisdictionCode }[],
     expectedLockVersion?: number
   ): SuccessionCase {
     const c = this.cases.get(caseId);
@@ -393,6 +396,7 @@ export class CartorioEngine {
       id: `ben-v${c.instructionVersion}-${idx + 1}`,
       syntheticCode: b.syntheticCode.trim().toUpperCase(),
       displayName: b.displayName.trim(),
+      jurisdiction: b.jurisdiction || c.jurisdiction,
       basisPoints: b.basisPoints,
     }));
 
@@ -479,6 +483,14 @@ export class CartorioEngine {
       throw new Error("CONCURRENCY_CONFLICT: Estado alterado concorrentemente.");
     }
 
+    const applicable = getCaseRequirements(c);
+    const missingEvidence = applicable.requiredEvidenceTypes.filter(type => !c.evidences.some(evidence => evidence.docType === type));
+    if (!c.eventReportedAt || missingEvidence.length > 0) {
+      const reasonCode = !c.eventReportedAt ? "EVENT_REQUIRED_FOR_WITNESS" : "REQUIRED_CROSS_BORDER_EVIDENCE_MISSING";
+      this.logEvent({ caseId: c.id, actorId: actor.actorId, actorRole: actor.role, action: "CONFIRM_AS_WITNESS", previousState: c.state, newState: c.state, ruleVersion: c.ruleVersion, outcome: "DENIED", reasonCode });
+      throw new Error(`${reasonCode}: Comunique o evento e apresente todos os documentos aplicaveis.`);
+    }
+
     // Bloqueia testemunha repetida (mesma pessoa nao conta como 2 testemunhas)
     const alreadyConfirmed = c.witnessConfirmations.some(
       (w) => w.witnessActorId === actor.actorId
@@ -509,11 +521,11 @@ export class CartorioEngine {
       evidenceHash: latestHash,
     });
 
-    const rule = JURISDICTION_RULES[c.jurisdiction];
+    const requirements = getCaseRequirements(c);
     const distinctCount = new Set(c.witnessConfirmations.map((w) => w.witnessActorId)).size;
 
-    if (distinctCount >= rule.requiredIndependentConfirmations) {
-      c.state = rule.requiresHumanAnalystReview
+    if (distinctCount >= requirements.requiredIndependentConfirmations) {
+      c.state = requirements.requiresHumanAnalystReview
         ? "AGUARDANDO_REVISAO_HUMANA"
         : "APROVADO_EXECUCAO";
     } else {
@@ -530,13 +542,13 @@ export class CartorioEngine {
       newState: c.state,
       ruleVersion: c.ruleVersion,
       outcome: "ALLOWED",
-      reasonCode: `WITNESS_CONFIRMED_${distinctCount}_OF_${rule.requiredIndependentConfirmations}`,
+      reasonCode: `WITNESS_CONFIRMED_${distinctCount}_OF_${requirements.requiredIndependentConfirmations}`,
     });
 
     return c;
   }
 
-  public contestCase(actor: ActorContext, caseId: string, reason: string): SuccessionCase {
+  public contestCase(actor: ActorContext, caseId: string, reason: string, now = new Date()): SuccessionCase {
     const c = this.cases.get(caseId);
     if (!c) throw new Error("CASE_NOT_FOUND: Caso não encontrado.");
     this.assertAuth(actor, "CONTEST_CASE", c.id, c.state, c.ruleVersion);
@@ -545,12 +557,27 @@ export class CartorioEngine {
       throw new Error("ALREADY_EXECUTED: Não é possível contestar após execução concluída.");
     }
 
+    if (["REVOGADA", "CONTESTADO"].includes(c.state)) throw new Error("INVALID_STATE: Este caso nÃ£o pode receber nova contestaÃ§Ã£o.");
+    if (c.contestation) throw new Error("CONTESTATION_ALREADY_FILED: Este fluxo admite uma contestaÃ§Ã£o por evento para preservar seu histÃ³rico.");
+    if (!c.eventReportedAt) throw new Error("EVENT_REQUIRED: Comunique o evento antes do prazo de contestaÃ§Ã£o.");
+    const requirements = getCaseRequirements(c);
+    const reportedAt = new Date(c.eventReportedAt);
+    if (!Number.isFinite(reportedAt.getTime())) throw new Error("INVALID_EVENT_DATE: Data de comunicaÃ§Ã£o invÃ¡lida para calcular o prazo.");
+    const deadline = new Date(reportedAt.getTime() + requirements.contestationWindowHours * 60 * 60 * 1000);
+    if (now.getTime() > deadline.getTime()) {
+      this.logEvent({ caseId: c.id, actorId: actor.actorId, actorRole: actor.role, action: "CONTEST_CASE", previousState: c.state, newState: c.state, ruleVersion: c.ruleVersion, outcome: "DENIED", reasonCode: "CONTESTATION_WINDOW_EXPIRED" });
+      throw new Error("CONTESTATION_WINDOW_EXPIRED: O prazo aplicÃ¡vel para contestar jÃ¡ terminou.");
+    }
+
     const prevState = c.state;
     c.state = "CONTESTADO";
     c.contestation = {
       contestedByActorId: actor.actorId,
       reason: reason.trim() || "Contestação registrada no prazo de teste.",
-      contestedAt: new Date().toISOString(),
+      contestedAt: now.toISOString(),
+      deadlineAt: deadline.toISOString(),
+      stateBeforeContest: prevState,
+      status: "OPEN",
     };
     c.lockVersion += 1;
 
@@ -566,6 +593,24 @@ export class CartorioEngine {
       reasonCode: "CASE_BLOCKED_FOR_HUMAN_REVIEW",
     });
 
+    return c;
+  }
+
+  public resolveContestation(actor: ActorContext, caseId: string, resolution: "DISMISSED" | "UPHELD", note: string): SuccessionCase {
+    const c = this.cases.get(caseId);
+    if (!c) throw new Error("CASE_NOT_FOUND: Caso nÃ£o encontrado.");
+    this.assertAuth(actor, "RESOLVE_CONTESTATION", c.id, c.state, c.ruleVersion);
+    if (c.state !== "CONTESTADO" || c.contestation?.status !== "OPEN") throw new Error("NO_OPEN_CONTESTATION: NÃ£o existe contestaÃ§Ã£o pendente de resoluÃ§Ã£o.");
+    if (note.trim().length < 10) throw new Error("INVALID_RESOLUTION: Registre uma fundamentaÃ§Ã£o de pelo menos 10 caracteres.");
+
+    const previousState = c.state;
+    c.contestation.status = resolution;
+    c.contestation.resolvedByActorId = actor.actorId;
+    c.contestation.resolutionNote = note.trim();
+    c.contestation.resolvedAt = new Date().toISOString();
+    c.state = resolution === "DISMISSED" ? c.contestation.stateBeforeContest : "CONTESTADO";
+    c.lockVersion += 1;
+    this.logEvent({ caseId: c.id, actorId: actor.actorId, actorRole: actor.role, action: "RESOLVE_CONTESTATION", previousState, newState: c.state, ruleVersion: c.ruleVersion, outcome: "ALLOWED", reasonCode: resolution === "DISMISSED" ? "CONTESTATION_DISMISSED_RESUMED" : "CONTESTATION_UPHELD_BLOCKED" });
     return c;
   }
 

@@ -26,6 +26,7 @@ export interface BeneficiaryAllocation {
   id: string;
   syntheticCode: string; // Ex: SILVA-01 (sem CPF ou PII real)
   displayName: string;   // Nome ficticio apenas para exibicao interna controlada
+  jurisdiction?: JurisdictionCode;
   unawareOfBenefit?: boolean;
   basisPoints: number;   // 10000 = 100.00% (precisao inteira sem erro de ponto flutuante)
 }
@@ -107,6 +108,12 @@ export interface SuccessionCase {
     contestedByActorId: string;
     reason: string;
     contestedAt: string;
+    deadlineAt: string;
+    stateBeforeContest: CaseState;
+    status: "OPEN" | "DISMISSED" | "UPHELD";
+    resolvedByActorId?: string;
+    resolutionNote?: string;
+    resolvedAt?: string;
   };
   execution?: {
     idempotencyKey: string;

@@ -6,18 +6,19 @@ import { CartorioEngine } from "@/lib/store";
 import { DEMO_ACTORS } from "@/lib/authorization";
 import { anchorHashOnChain, chainStatus, type AnchorProof } from "@/lib/evm";
 import { readRecord, writeRecord, withLease } from "@/lib/persistence";
-import { JURISDICTION_RULES } from "@/lib/rules";
+import { getCaseRequirements, JURISDICTION_RULES } from "@/lib/rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 type State = { snapshot: ReturnType<CartorioEngine["snapshot"]>; proofs: Record<string, AnchorProof>; receipts: Record<string, AnchorProof>; createdAt: number };
-const row = z.object({ syntheticCode: z.string().min(1).max(32), displayName: z.string().min(1).max(80), basisPoints: z.number().int().positive().max(10000) });
+const row = z.object({ syntheticCode: z.string().min(1).max(32), displayName: z.string().min(1).max(80), basisPoints: z.number().int().positive().max(10000), jurisdiction: z.enum(["JURISDICAO_A", "JURISDICAO_B"]).optional() });
 const input = z.object({
-  action: z.enum(["report", "evidence", "witness1", "witness2", "witness3", "review", "reject", "contest", "execute", "replace", "create", "reset"]),
+  action: z.enum(["report", "evidence", "witness1", "witness2", "witness3", "review", "reject", "contest", "resolveContest", "execute", "replace", "create", "reset"]),
   caseId: z.string().max(80).optional(), version: z.number().int().optional(),
   role: z.enum(["TITULAR", "BENEFICIARIO", "TESTEMUNHA_1", "TESTEMUNHA_2", "TESTEMUNHA_3", "ANALISTA", "EXECUTOR", "AUDITOR"]),
   hash: z.string().regex(/^[a-f0-9]{128}$/).optional(), note: z.string().max(500).optional(),
+  resolution: z.enum(["DISMISSED", "UPHELD"]).optional(),
   docType: z.enum(["COMPROVACAO_VINCULO", "TERMO_CONFERENCIA"]).optional(),
   destination: z.enum(["PORTABILIDADE", "RESGATE"]).optional(), beneficiaries: z.array(row).min(1).max(10).optional(),
   familyLabel: z.string().min(1).max(80).optional(), jurisdiction: z.enum(["JURISDICAO_A", "JURISDICAO_B"]).optional(), totalQuotas: z.number().int().min(1).max(1000000).optional(),
@@ -39,6 +40,34 @@ function fresh(): State {
   }
   return { snapshot, proofs: {}, receipts: {}, createdAt: Date.now() };
 }
+function normalizeStoredState(state: State): boolean {
+  let changed = false;
+  for (const c of state.snapshot.cases) {
+    for (const beneficiary of c.beneficiaries) {
+      if (!beneficiary.jurisdiction) { beneficiary.jurisdiction = c.jurisdiction; changed = true; }
+    }
+    for (const version of c.previousVersions) {
+      for (const beneficiary of version.beneficiaries) {
+        if (!beneficiary.jurisdiction) { beneficiary.jurisdiction = c.jurisdiction; changed = true; }
+      }
+    }
+    if (c.contestation) {
+      const contestation = c.contestation;
+      const requirements = getCaseRequirements(c);
+      const startedAt = Date.parse(c.eventReportedAt || contestation.contestedAt);
+      if (!contestation.status) { contestation.status = "OPEN"; changed = true; }
+      if (!contestation.deadlineAt) { contestation.deadlineAt = new Date(startedAt + requirements.contestationWindowHours * 60 * 60 * 1000).toISOString(); changed = true; }
+      if (!contestation.stateBeforeContest) {
+        const witnessCount = new Set(c.witnessConfirmations.map(witness => witness.witnessActorId)).size;
+        contestation.stateBeforeContest = witnessCount >= requirements.requiredIndependentConfirmations
+          ? requirements.requiresHumanAnalystReview && c.analystReview?.decision !== "APPROVED" ? "AGUARDANDO_REVISAO_HUMANA" : "APROVADO_EXECUCAO"
+          : witnessCount > 0 ? "EM_CONFERENCIA" : c.eventReportedAt ? "EVENTO_COMUNICADO" : "INDICACAO_ATIVA";
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
 function publicState(state: State) { return { cases: state.snapshot.cases, audit: state.snapshot.auditLogs, proofs: state.proofs, receipts: state.receipts }; }
 async function handle(req: NextRequest) {
   const supplied = req.cookies.get("cartorio-session")?.value;
@@ -52,6 +81,7 @@ async function handle(req: NextRequest) {
       let saved = await readRecord<State>(key);
       let state = saved?.value || fresh();
       let etag = saved?.etag;
+      const migrated = normalizeStoredState(state);
       const engine = new CartorioEngine();
       engine.restore(state.snapshot);
       if (req.method === "POST") {
@@ -83,7 +113,8 @@ async function handle(req: NextRequest) {
               const hash = body.hash || sha3_512(`COMPROVANTE FICTICIO|${docType}|${session}|${id}|${c!.instructionVersion}`);
               engine.submitEvidence(actor, id, { docType, fileName: `documento-ficticio-${docType.toLowerCase()}`, sha3_512: hash });
               try {
-                const proof = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: c!.ruleVersion, destination: "EVIDENCE" });
+                const applicable = getCaseRequirements(c!);
+                const proof = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: applicable.ruleVersions.map(item => `${item.jurisdiction}:${item.version}`).join("+"), destination: "EVIDENCE" });
                 engine.attachEvidenceAnchor(id, hash, proof.txHash);
                 state.proofs[id] = proof;
               } catch {
@@ -93,16 +124,18 @@ async function handle(req: NextRequest) {
             }
             case "witness1": case "witness2": case "witness3":
               if (!c!.eventReportedAt) throw new Error("EVENT_REQUIRED: Comunique o evento antes das confirmações.");
-              if (!JURISDICTION_RULES[c!.jurisdiction].requiredEvidenceTypes.every(type => c!.evidences.some(e => e.docType === type))) throw new Error("EVIDENCE_REQUIRED: Registre todos os documentos exigidos pela jurisdição.");
+              if (!getCaseRequirements(c!).requiredEvidenceTypes.every(type => c!.evidences.some(e => e.docType === type))) throw new Error("EVIDENCE_REQUIRED: Registre todos os documentos exigidos pelas jurisdições aplicáveis.");
               engine.confirmAsWitness(actor, id, body.version); break;
             case "review": case "reject": engine.analystReview(actor, id, body.action === "review" ? "APPROVED" : "REJECTED", body.note || ""); break;
             case "contest": engine.contestCase(actor, id, body.note || "Contestação fictícia para avaliação."); break;
+            case "resolveContest": engine.resolveContestation(actor, id, body.resolution || "UPHELD", body.note || ""); break;
             case "execute": {
               if (!c!.evidences.length) throw new Error("EVIDENCE_REQUIRED");
               engine.executeSuccession(actor, id, body.destination || "PORTABILIDADE", `execute-${session}-${id}`, body.version);
-              const hash = sha3_512(JSON.stringify({ caseId: id, instructionVersion: c!.instructionVersion, jurisdiction: c!.jurisdiction, rules: JURISDICTION_RULES[c!.jurisdiction], beneficiaries: c!.beneficiaries.map(({ syntheticCode, basisPoints }) => ({ syntheticCode, basisPoints })), evidenceHashes: c!.evidences.map(e => e.sha3_512).sort(), witnesses: c!.witnessConfirmations.map(w => w.witnessActorId).sort(), analystReview: c!.analystReview ? { decision: c!.analystReview.decision, note: c!.analystReview.note } : null, destination: c!.execution!.destination, gross: c!.execution!.grossAmountBrl, penalty: c!.execution!.penaltyBrl, net: c!.execution!.netAmountBrl }));
+              const applicable = getCaseRequirements(c!);
+              const hash = sha3_512(JSON.stringify({ caseId: id, instructionVersion: c!.instructionVersion, jurisdiction: c!.jurisdiction, applicableRequirements: applicable, rules: applicable.jurisdictions.map(code => JURISDICTION_RULES[code]), beneficiaries: c!.beneficiaries.map(({ syntheticCode, jurisdiction, basisPoints }) => ({ syntheticCode, jurisdiction: jurisdiction || c!.jurisdiction, basisPoints })), evidenceHashes: c!.evidences.map(e => e.sha3_512).sort(), witnesses: c!.witnessConfirmations.map(w => w.witnessActorId).sort(), analystReview: c!.analystReview ? { decision: c!.analystReview.decision } : null, contestation: c!.contestation ? { contestedAt: c!.contestation.contestedAt, deadlineAt: c!.contestation.deadlineAt, status: c!.contestation.status, resolvedAt: c!.contestation.resolvedAt } : null, destination: c!.execution!.destination, gross: c!.execution!.grossAmountBrl, penalty: c!.execution!.penaltyBrl, net: c!.execution!.netAmountBrl }));
               try {
-                state.receipts[id] = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: c!.ruleVersion, destination: c!.execution!.destination });
+                state.receipts[id] = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: applicable.ruleVersions.map(item => `${item.jurisdiction}:${item.version}`).join("+"), destination: c!.execution!.destination });
               } catch {
                 chainWarning = "Decisão simulada e auditada na demonstração; Sepolia não confirmou uma transação.";
               }
@@ -117,8 +150,8 @@ async function handle(req: NextRequest) {
           state.snapshot = engine.snapshot();
           etag = await writeRecord(key, state, etag);
         }
-      } else if (!saved) {
-        etag = await writeRecord(key, state);
+      } else if (!saved || migrated) {
+        etag = await writeRecord(key, state, etag);
       }
       const network = req.method === "GET" ? await chainStatus().catch((error: unknown) => {
         const failure = error as { name?: unknown; code?: unknown; cause?: { code?: unknown; name?: unknown }; status?: unknown };

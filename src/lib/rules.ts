@@ -46,8 +46,25 @@ export const JURISDICTION_RULES: Record<JurisdictionCode, JurisdictionRule> = {
   },
 };
 
+export function getCaseRequirements(c: SuccessionCase) {
+  const jurisdictions = [...new Set([
+    c.jurisdiction,
+    ...c.beneficiaries.map((beneficiary) => beneficiary.jurisdiction || c.jurisdiction),
+  ])];
+  const rules = jurisdictions.map((jurisdiction) => JURISDICTION_RULES[jurisdiction]);
+  return {
+    jurisdictions,
+    isCrossBorder: jurisdictions.some((jurisdiction) => jurisdiction !== c.jurisdiction),
+    requiredEvidenceTypes: [...new Set(rules.flatMap((rule) => rule.requiredEvidenceTypes))],
+    requiredIndependentConfirmations: Math.max(...rules.map((rule) => rule.requiredIndependentConfirmations)),
+    requiresHumanAnalystReview: rules.some((rule) => rule.requiresHumanAnalystReview),
+    contestationWindowHours: Math.min(...rules.map((rule) => rule.contestationWindowHours)),
+    ruleVersions: rules.map((rule) => ({ jurisdiction: rule.code, version: rule.version })),
+  };
+}
+
 export function validateBeneficiaries(
-  beneficiaries: { syntheticCode: string; displayName: string; basisPoints: number }[]
+  beneficiaries: { syntheticCode: string; displayName: string; basisPoints: number; jurisdiction?: JurisdictionCode }[]
 ): { ok: true } | { ok: false; code: string; message: string } {
   if (!beneficiaries || beneficiaries.length === 0) {
     return {
@@ -83,6 +100,9 @@ export function validateBeneficiaries(
         message: "Cada beneficiário deve possuir percentual positivo válido.",
       };
     }
+    if (b.jurisdiction && !Object.hasOwn(JURISDICTION_RULES, b.jurisdiction)) {
+      return { ok: false, code: "INVALID_BENEFICIARY_JURISDICTION", message: "Selecione uma jurisdiÃ§Ã£o vÃ¡lida para cada beneficiÃ¡rio." };
+    }
     seenCodes.add(normalized);
     totalBps += b.basisPoints;
   }
@@ -101,11 +121,12 @@ export function validateBeneficiaries(
 
 export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
   const rule = JURISDICTION_RULES[c.jurisdiction];
+  const requirements = getCaseRequirements(c);
   const hasEvidence = c.evidences.length > 0;
-  const missingEvidence = rule.requiredEvidenceTypes.filter((type) => !c.evidences.some((e) => e.docType === type));
+  const missingEvidence = requirements.requiredEvidenceTypes.filter((type) => !c.evidences.some((e) => e.docType === type));
   const distinctWitnesses = new Set(c.witnessConfirmations.map((w) => w.witnessActorId)).size;
-  const hasRequiredWitnesses = distinctWitnesses >= rule.requiredIndependentConfirmations;
-  const isContested = c.state === "CONTESTADO" || Boolean(c.contestation);
+  const hasRequiredWitnesses = distinctWitnesses >= requirements.requiredIndependentConfirmations;
+  const isContested = c.state === "CONTESTADO" || c.contestation?.status === "OPEN" || c.contestation?.status === "UPHELD";
   const hasAnalystApproval = c.analystReview?.decision === "APPROVED";
 
   // Registrar o hash demonstra integridade do conteúdo, não identidade ou autenticidade jurídica.
@@ -136,11 +157,13 @@ export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
       blockingRuleCode: rule.code === "JURISDICAO_A" ? "REGRA-A.2" : "REGRA-B.2",
       detail: `Faltam confirmações independentes: ${distinctWitnesses} de ${rule.requiredIndependentConfirmations} testemunhas distintas confirmadas.`,
     };
-  } else if (rule.requiresHumanAnalystReview && !hasAnalystApproval) {
+  } else if (requirements.requiresHumanAnalystReview && !hasAnalystApproval) {
     jurisdictionRuleValid = {
       passed: false,
-      blockingRuleCode: rule.blockingClauseCode,
-      detail: rule.blockingClauseExplanation,
+      blockingRuleCode: requirements.isCrossBorder ? "CROSS_BORDER_HUMAN_REVIEW" : rule.blockingClauseCode,
+      detail: requirements.isCrossBorder
+        ? `BeneficiÃ¡rios em jurisdiÃ§Ãµes distintas exigem revisÃ£o humana conjunta. Regras aplicadas: ${requirements.ruleVersions.map((item) => `${item.jurisdiction} ${item.version}`).join(" + ")}.`
+        : rule.blockingClauseExplanation,
     };
   } else {
     jurisdictionRuleValid = {

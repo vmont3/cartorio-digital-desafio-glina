@@ -23,6 +23,12 @@ Integridade, regra e autorização são verificações diferentes. Um hash em Et
 
 Os papéis do seletor representam participantes fictícios para fins didáticos. Não são contas autenticadas e não comprovam identidade. A interface oferece um percurso guiado; também é possível testar recusas escolhendo um papel incompatível. Se Sepolia estiver indisponível, o fluxo convencional continua e informa que nenhuma transação foi confirmada.
 
+## Jurisdições combinadas e contestação
+
+Cada beneficiário possui uma jurisdição fictícia própria, separada da jurisdição da estrutura. O motor combina as regras aplicáveis de forma explícita: exige a união dos documentos, adota o maior quórum de testemunhas, exige parecer humano se qualquer jurisdição o pedir e aplica o menor prazo de contestação. A jurisdição da estrutura continua determinando somente as taxas ilustrativas de portabilidade e resgate. Essas regras são cenários didáticos, não aconselhamento ou interpretação legal.
+
+O prazo de contestação começa na comunicação do evento e é validado no servidor. Uma tentativa fora da janela é recusada e auditada. A contestação dentro do prazo bloqueia a execução até decisão fundamentada de analista: rejeitar a contestação restaura o estado anterior; acolhê-la mantém o caso bloqueado. Ambas as decisões ficam na trilha de auditoria.
+
 ## Conferir o registro em Sepolia
 
 O servidor envia as transações ao contrato EVM e só apresenta o recibo após confirmação. O contrato registra o hash, um identificador sintético de caso, a versão da regra, o destino e o endereço que enviou a transação. Não recebe o arquivo nem dados pessoais.
@@ -57,6 +63,8 @@ npm start
 Next.js 16, React 19, TypeScript, Tailwind, Vitest, Solidity e viem. O estado de cada sessão fica separado; em produção, sessões e recibos dependem do armazenamento privado Vercel Blob. A execução local usa arquivos em `.demo-data`, ignorados pelo Git. O contrato Solidity está em [`contracts/HashAnchor.sol`](contracts/HashAnchor.sol); integração e persistência estão em `src/lib/evm.ts` e `src/lib/persistence.ts`.
 
 Os testes automatizados verificam distribuição, versionamento, segregação de funções, regra B.3, execução única e privacidade do verificador. São verificações de lógica; não substituem a confirmação independente de transações no explorador. Execute `npm run lint` para conferir tipos.
+
+Também há testes para prazos de contestação, autorização da resolução, retomada do estado anterior, combinação de documentos e revisão humana em beneficiários de outra jurisdição.
 
 ## Escopo e limites
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sha3_512 } from "js-sha3";
 import { DEMO_ACTORS } from "@/lib/authorization";
-import { evaluateCaseDecision } from "@/lib/rules";
+import { evaluateCaseDecision, getCaseRequirements, simulateSettlement } from "@/lib/rules";
 import { cartorioEngine } from "@/lib/store";
 
 describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempotência)", () => {
@@ -110,6 +110,89 @@ describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempo
     expect(decision.jurisdictionRuleValid.blockingRuleCode).toBe("REQUIRED_EVIDENCE_MISSING");
   });
 
+  it("combina jurisdições da estrutura e dos beneficiários sem perder o contexto de cada regra", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família entre países",
+      jurisdiction: "JURISDICAO_A",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "XB-01", displayName: "Pessoa fictícia", basisPoints: 10000, jurisdiction: "JURISDICAO_B" }],
+    });
+    const applicable = getCaseRequirements(created);
+    expect(applicable.isCrossBorder).toBe(true);
+    expect(applicable.jurisdictions).toEqual(["JURISDICAO_A", "JURISDICAO_B"]);
+    expect(applicable.requiredEvidenceTypes).toContain("TERMO_CONFERENCIA");
+    expect(applicable.requiresHumanAnalystReview).toBe(true);
+    expect(applicable.contestationWindowHours).toBe(24);
+
+    const settlement = simulateSettlement(created, "RESGATE");
+    expect(settlement.penaltyPercent).toBe(1.5); // A taxa acompanha a jurisdição da estrutura.
+
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    cartorioEngine.submitEvidence(DEMO_ACTORS.BENEFICIARIO, created.id, { docType: "COMPROVACAO_VINCULO", fileName: "ficticio", sha3_512: sha3_512("vinculo") });
+    expect(() => cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_1, created.id)).toThrow(/REQUIRED_CROSS_BORDER_EVIDENCE_MISSING/);
+    cartorioEngine.submitEvidence(DEMO_ACTORS.BENEFICIARIO, created.id, { docType: "TERMO_CONFERENCIA", fileName: "ficticio", sha3_512: sha3_512("termo") });
+    cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_1, created.id);
+    cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_3, created.id);
+    expect(evaluateCaseDecision(cartorioEngine.getCase(created.id)!).jurisdictionRuleValid.blockingRuleCode).toBe("CROSS_BORDER_HUMAN_REVIEW");
+    cartorioEngine.analystReview(DEMO_ACTORS.ANALISTA, created.id, "APPROVED", "Regras combinadas conferidas para este exemplo ficticio.");
+    expect(evaluateCaseDecision(cartorioEngine.getCase(created.id)!).canExecuteNow).toBe(true);
+  });
+
+  it("aplica o prazo de contestação e retoma o estado anterior após rejeição fundamentada", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família contestável",
+      jurisdiction: "JURISDICAO_A",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "CT-01", displayName: "Pessoa fictícia", basisPoints: 10000 }],
+    });
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    const reportTime = new Date(cartorioEngine.getCase(created.id)!.eventReportedAt!);
+    const contested = cartorioEngine.contestCase(DEMO_ACTORS.BENEFICIARIO, created.id, "Divergência fictícia", new Date(reportTime.getTime() + 60 * 60 * 1000));
+    expect(contested.contestation?.status).toBe("OPEN");
+    expect(new Date(contested.contestation!.deadlineAt).getTime()).toBe(reportTime.getTime() + 24 * 60 * 60 * 1000);
+    expect(() => cartorioEngine.resolveContestation(DEMO_ACTORS.BENEFICIARIO, created.id, "DISMISSED", "Tentativa sem papel de analista.")).toThrow(/FORBIDDEN_SEGREGATION_OF_DUTIES/);
+
+    const resumed = cartorioEngine.resolveContestation(DEMO_ACTORS.ANALISTA, created.id, "DISMISSED", "Evidências revisadas; divergência não confirmada.");
+    expect(resumed.state).toBe("EVENTO_COMUNICADO");
+    expect(resumed.contestation?.status).toBe("DISMISSED");
+    expect(resumed.contestation?.resolvedByActorId).toBe(DEMO_ACTORS.ANALISTA.actorId);
+  });
+
+  it("nega e audita contestação após o prazo aplicável", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família fora do prazo",
+      jurisdiction: "JURISDICAO_A",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "CT-02", displayName: "Pessoa fictícia", basisPoints: 10000 }],
+    });
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    const reportTime = new Date(cartorioEngine.getCase(created.id)!.eventReportedAt!);
+    expect(() => cartorioEngine.contestCase(DEMO_ACTORS.BENEFICIARIO, created.id, "Atrasada", new Date(reportTime.getTime() + 24 * 60 * 60 * 1000 + 1))).toThrow(/CONTESTATION_WINDOW_EXPIRED/);
+    const denied = cartorioEngine.snapshot().auditLogs.find(log => log.reasonCode === "CONTESTATION_WINDOW_EXPIRED");
+    expect(denied?.outcome).toBe("DENIED");
+    expect(cartorioEngine.getCase(created.id)?.state).toBe("EVENTO_COMUNICADO");
+  });
+
+  it("mantém a liberação bloqueada quando a análise acolhe uma contestação", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família com contestação procedente",
+      jurisdiction: "JURISDICAO_A",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "CT-03", displayName: "Pessoa fictícia", basisPoints: 10000 }],
+    });
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    cartorioEngine.contestCase(DEMO_ACTORS.BENEFICIARIO, created.id, "Divergência confirmada");
+    const resolved = cartorioEngine.resolveContestation(DEMO_ACTORS.ANALISTA, created.id, "UPHELD", "Divergência sustentada; liberação deve permanecer suspensa.");
+    expect(resolved.state).toBe("CONTESTADO");
+    expect(resolved.contestation?.status).toBe("UPHELD");
+    expect(evaluateCaseDecision(resolved).canExecuteNow).toBe(false);
+    expect(evaluateCaseDecision(resolved).jurisdictionRuleValid.blockingRuleCode).toBe("REGRA-CONTESTACAO");
+  });
+
   it("mantém Caso B pendente mesmo com 2 testemunhas até haver revisão de analista (Regra B.3)", () => {
     expect(() =>
       cartorioEngine.executeSuccession(
@@ -118,7 +201,7 @@ describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempo
         "PORTABILIDADE",
         "idem-01"
       )
-    ).toThrow(/REGRA-B\.3/);
+    ).toThrow(/CROSS_BORDER_HUMAN_REVIEW/);
 
     cartorioEngine.analystReview(
       DEMO_ACTORS.ANALISTA,
