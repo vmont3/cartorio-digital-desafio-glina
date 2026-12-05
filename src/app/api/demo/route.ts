@@ -57,6 +57,7 @@ async function handle(req: NextRequest) {
       if (req.method === "POST") {
         if (Number(req.headers.get("content-length") || 0) > 20000) throw new Error("INVALID_INPUT: Solicitação muito grande.");
         const body = input.parse(await req.json());
+        const previousAuditCount = state.snapshot.auditLogs.length;
         if (body.action === "reset") {
           state = fresh();
           // Retain confirmed proofs for reproducibility; reset only the journey.
@@ -110,8 +111,7 @@ async function handle(req: NextRequest) {
           }
           } catch (error) {
             state.snapshot = engine.snapshot();
-            const oldAuditCount = saved?.value.snapshot.auditLogs.length || 0;
-            if (state.snapshot.auditLogs.length > oldAuditCount) await writeRecord(key, { ...state, snapshot: state.snapshot }, etag);
+            if (state.snapshot.auditLogs.length > previousAuditCount) await writeRecord(key, { ...state, snapshot: state.snapshot }, etag);
             throw error;
           }
           state.snapshot = engine.snapshot();
