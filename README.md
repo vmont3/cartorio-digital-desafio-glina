@@ -58,6 +58,17 @@ npm run build
 npm start
 ```
 
+## Como os bits viram uma prova verificável
+
+Na etapa **“O que, exatamente, fica provado?”**, a demonstração separa quatro operações:
+
+1. O navegador lê os bytes do arquivo e calcula SHA3-512. O arquivo não é enviado; na conferência posterior, o mesmo cálculo é repetido localmente.
+2. Ao concluir o fluxo, o servidor monta um manifesto versionado com regras aplicáveis e versões, referências fictícias, hashes e recibos das evidências, confirmações, parecer, contestação, trilha de auditoria e cálculo simulado.
+3. Os campos do manifesto são ordenados de modo determinístico (JSON canônico). Um salt aleatório de 256 bits é combinado ao manifesto para produzir SHA3-512; o salt e o manifesto acompanham o pacote JSON baixável, não a chamada on-chain.
+4. A aplicação ancora o compromisso no contrato Sepolia. O verificador recalcula o compromisso a partir do pacote e consulta o recibo e o evento daquela transação específica, incluindo caso sintético e versão da regra.
+
+O pacote permite detectar se seus bytes, contexto ou salt mudaram em relação ao compromisso ancorado. Ele não prova autoria, identidade, veracidade, origem ou validade jurídica do documento. O endereço que envia a transação é uma carteira de serviço da demonstração; não é uma assinatura da pessoa que selecionou o arquivo. O horário informado vem do bloco da rede, não de uma autoridade de carimbo do tempo. O contrato registra hashes e metadados sintéticos, não executa a partilha nem transfere ativos. Não use documentos ou dados pessoais reais.
+
 ## Arquitetura e validação
 
 Next.js 16, React 19, TypeScript, Tailwind, Vitest, Solidity e viem. O estado de cada sessão fica separado; em produção, sessões e recibos dependem do armazenamento privado Vercel Blob. A execução local usa arquivos em `.demo-data`, ignorados pelo Git. O contrato Solidity está em [`contracts/HashAnchor.sol`](contracts/HashAnchor.sol); integração e persistência estão em `src/lib/evm.ts` e `src/lib/persistence.ts`.

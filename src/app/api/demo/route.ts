@@ -7,11 +7,12 @@ import { DEMO_ACTORS } from "@/lib/authorization";
 import { anchorHashOnChain, chainStatus, type AnchorProof } from "@/lib/evm";
 import { readRecord, writeRecord, withLease } from "@/lib/persistence";
 import { getCaseRequirements, JURISDICTION_RULES } from "@/lib/rules";
+import { buildDossierManifest, createDossierBundle, type DossierBundleV1 } from "@/lib/dossier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-type State = { snapshot: ReturnType<CartorioEngine["snapshot"]>; proofs: Record<string, AnchorProof>; receipts: Record<string, AnchorProof>; createdAt: number };
+type State = { snapshot: ReturnType<CartorioEngine["snapshot"]>; proofs: Record<string, AnchorProof>; receipts: Record<string, AnchorProof>; dossiers?: Record<string, DossierBundleV1>; createdAt: number };
 const row = z.object({ syntheticCode: z.string().min(1).max(32), displayName: z.string().min(1).max(80), basisPoints: z.number().int().positive().max(10000), jurisdiction: z.enum(["JURISDICAO_A", "JURISDICAO_B"]).optional() });
 const input = z.object({
   action: z.enum(["report", "evidence", "witness1", "witness2", "witness3", "review", "reject", "contest", "resolveContest", "execute", "replace", "create", "reset"]),
@@ -68,7 +69,7 @@ function normalizeStoredState(state: State): boolean {
   }
   return changed;
 }
-function publicState(state: State) { return { cases: state.snapshot.cases, audit: state.snapshot.auditLogs, proofs: state.proofs, receipts: state.receipts }; }
+function publicState(state: State) { return { cases: state.snapshot.cases, audit: state.snapshot.auditLogs, proofs: state.proofs, receipts: state.receipts, dossiers: state.dossiers || {} }; }
 async function handle(req: NextRequest) {
   const supplied = req.cookies.get("cartorio-session")?.value;
   const session = supplied && /^[a-f0-9-]{36}$/.test(supplied) ? supplied : randomUUID();
@@ -93,6 +94,7 @@ async function handle(req: NextRequest) {
           // Retain confirmed proofs for reproducibility; reset only the journey.
           state.proofs = saved?.value.proofs || {};
           state.receipts = {};
+          state.dossiers = {};
         } else {
           const actor = DEMO_ACTORS[body.role];
           const c = engine.getCase(body.caseId || "");
@@ -133,9 +135,15 @@ async function handle(req: NextRequest) {
               if (!c!.evidences.length) throw new Error("EVIDENCE_REQUIRED");
               engine.executeSuccession(actor, id, body.destination || "PORTABILIDADE", `execute-${session}-${id}`, body.version);
               const applicable = getCaseRequirements(c!);
-              const hash = sha3_512(JSON.stringify({ caseId: id, instructionVersion: c!.instructionVersion, jurisdiction: c!.jurisdiction, applicableRequirements: applicable, rules: applicable.jurisdictions.map(code => JURISDICTION_RULES[code]), beneficiaries: c!.beneficiaries.map(({ syntheticCode, jurisdiction, basisPoints }) => ({ syntheticCode, jurisdiction: jurisdiction || c!.jurisdiction, basisPoints })), evidenceHashes: c!.evidences.map(e => e.sha3_512).sort(), witnesses: c!.witnessConfirmations.map(w => w.witnessActorId).sort(), analystReview: c!.analystReview ? { decision: c!.analystReview.decision } : null, contestation: c!.contestation ? { contestedAt: c!.contestation.contestedAt, deadlineAt: c!.contestation.deadlineAt, status: c!.contestation.status, resolvedAt: c!.contestation.resolvedAt } : null, destination: c!.execution!.destination, gross: c!.execution!.grossAmountBrl, penalty: c!.execution!.penaltyBrl, net: c!.execution!.netAmountBrl }));
+              state.snapshot = engine.snapshot();
+              const dossier = createDossierBundle(buildDossierManifest(c!, state.snapshot.auditLogs));
+              state.dossiers ||= {};
+              state.dossiers[id] = dossier;
               try {
-                state.receipts[id] = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: applicable.ruleVersions.map(item => `${item.jurisdiction}:${item.version}`).join("+"), destination: c!.execution!.destination });
+                const proof = await anchorHashOnChain({ documentHash: dossier.manifestHash, caseId: `DEMO-${session}-${id}`, ruleVersion: applicable.ruleVersions.map(item => `${item.jurisdiction}:${item.version}`).join("+"), destination: c!.execution!.destination });
+                state.receipts[id] = proof;
+                state.dossiers ||= {};
+                state.dossiers[id] = { ...dossier, proof };
               } catch {
                 chainWarning = "Decisão simulada e auditada na demonstração; Sepolia não confirmou uma transação.";
               }
