@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Cartório Digital · Sucessão Auditável",
   description:
     "Protótipo educacional de registro, comprovação e decisão auditável de sucessão de cotas fictícias.",
+  icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
 };
 
 export default function RootLayout({

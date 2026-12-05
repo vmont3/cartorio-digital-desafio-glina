@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { sha3_512 } from "js-sha3";
 import { DEMO_ACTORS } from "@/lib/authorization";
+import { evaluateCaseDecision } from "@/lib/rules";
 import { cartorioEngine } from "@/lib/store";
 
 describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempotência)", () => {
@@ -87,6 +88,26 @@ describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempo
     cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_3, created.id);
     expect(cartorioEngine.getCase(created.id)?.witnessConfirmations).toHaveLength(2);
     expect(cartorioEngine.getCase(created.id)?.state).toBe("APROVADO_EXECUCAO");
+  });
+
+  it("bloqueia a decisão quando falta documento obrigatório da jurisdição", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família Evidência",
+      jurisdiction: "JURISDICAO_B",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "EV-01", displayName: "Pessoa fictícia", basisPoints: 10000 }],
+    });
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    cartorioEngine.submitEvidence(DEMO_ACTORS.BENEFICIARIO, created.id, {
+      docType: "COMPROVACAO_VINCULO",
+      fileName: "comprovante-ficticio",
+      sha3_512: sha3_512("evidencia obrigatoria"),
+    });
+
+    const decision = evaluateCaseDecision(cartorioEngine.getCase(created.id)!);
+    expect(decision.canExecuteNow).toBe(false);
+    expect(decision.jurisdictionRuleValid.blockingRuleCode).toBe("REQUIRED_EVIDENCE_MISSING");
   });
 
   it("mantém Caso B pendente mesmo com 2 testemunhas até haver revisão de analista (Regra B.3)", () => {

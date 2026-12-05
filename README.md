@@ -18,10 +18,10 @@ Integridade, regra e autorização são verificações diferentes. Um hash em Et
 
 1. **Indicar beneficiários.** Distribua cotas e veja o histórico de versões. Alterações ficam bloqueadas depois da comunicação do evento.
 2. **Comunicar e comprovar.** Comunique um evento fictício, selecione um arquivo opcional e calcule seu SHA3-512 no navegador. O arquivo não é enviado ao servidor; só o hash é usado na transação.
-3. **Conferir requisitos.** Registre duas confirmações independentes. O cenário Boreal acrescenta parecer fundamentado de analista; um parecer negativo bloqueia a liberação.
+3. **Conferir requisitos.** Registre os documentos pedidos pelo cenário e receba confirmações de duas entre três testemunhas. Boreal exige também termo de conferência e parecer de analista; um parecer negativo bloqueia a liberação.
 4. **Decidir e auditar.** Simule portabilidade ou resgate, consulte a divisão calculada e confira o hash da decisão na rede. Valores e movimentação financeira são simulados.
 
-Os papéis do seletor representam participantes fictícios para fins didáticos. Não são contas autenticadas e não comprovam identidade. A interface oferece um percurso guiado; também é possível testar recusas escolhendo um papel incompatível.
+Os papéis do seletor representam participantes fictícios para fins didáticos. Não são contas autenticadas e não comprovam identidade. A interface oferece um percurso guiado; também é possível testar recusas escolhendo um papel incompatível. Se Sepolia estiver indisponível, o fluxo convencional continua e informa que nenhuma transação foi confirmada.
 
 ## Conferir o registro em Sepolia
 

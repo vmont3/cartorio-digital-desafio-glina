@@ -18,6 +18,7 @@ const input = z.object({
   caseId: z.string().max(80).optional(), version: z.number().int().optional(),
   role: z.enum(["TITULAR", "BENEFICIARIO", "TESTEMUNHA_1", "TESTEMUNHA_2", "TESTEMUNHA_3", "ANALISTA", "EXECUTOR", "AUDITOR"]),
   hash: z.string().regex(/^[a-f0-9]{128}$/).optional(), note: z.string().max(500).optional(),
+  docType: z.enum(["COMPROVACAO_VINCULO", "TERMO_CONFERENCIA"]).optional(),
   destination: z.enum(["PORTABILIDADE", "RESGATE"]).optional(), beneficiaries: z.array(row).min(1).max(10).optional(),
   familyLabel: z.string().min(1).max(80).optional(), jurisdiction: z.enum(["JURISDICAO_A", "JURISDICAO_B"]).optional(), totalQuotas: z.number().int().min(1).max(1000000).optional(),
 });
@@ -28,6 +29,10 @@ function fresh(): State {
   for (const c of snapshot.cases) {
     c.state = "INDICACAO_ATIVA";
     c.lockVersion = 1;
+    delete c.eventReportedAt;
+    delete c.analystReview;
+    delete c.contestation;
+    delete c.execution;
     c.evidences = [];
     c.witnessConfirmations = [];
     c.familyLabel = c.jurisdiction === "JURISDICAO_A" ? "Família Oliveira · País Aurora (fictício)" : "Família Silva · País Boreal (fictício)";
@@ -72,20 +77,22 @@ async function handle(req: NextRequest) {
             case "replace": engine.updateOrRevokeIndication(actor, id, body.beneficiaries || [], body.version); break;
             case "evidence": {
               if (!c!.eventReportedAt) throw new Error("EVENT_REQUIRED: Comunique o evento antes de apresentar a evidência.");
-              if (c!.evidences.length) throw new Error("EVIDENCE_LOCKED: A evidência já foi registrada. Use outro caso para um novo documento.");
-              const hash = body.hash || sha3_512(`COMPROVANTE FICTICIO|${session}|${id}|${c!.instructionVersion}`);
-              engine.submitEvidence(actor, id, { docType: "COMPROVACAO_VINCULO", fileName: "comprovante-ficticio", sha3_512: hash });
+              const docType = body.docType || "COMPROVACAO_VINCULO";
+              if (c!.evidences.some(e => e.docType === docType)) throw new Error("EVIDENCE_LOCKED: Esse tipo de evidência já foi registrado.");
+              const hash = body.hash || sha3_512(`COMPROVANTE FICTICIO|${docType}|${session}|${id}|${c!.instructionVersion}`);
+              engine.submitEvidence(actor, id, { docType, fileName: `documento-ficticio-${docType.toLowerCase()}`, sha3_512: hash });
               try {
                 const proof = await anchorHashOnChain({ documentHash: hash, caseId: `DEMO-${session}-${id}`, ruleVersion: c!.ruleVersion, destination: "EVIDENCE" });
                 engine.attachEvidenceAnchor(id, hash, proof.txHash);
                 state.proofs[id] = proof;
               } catch {
-                chainWarning = "Evidência registrada no histórico da demonstração; a rede Sepolia está indisponível e não confirmou uma transação.";
+                chainWarning = `${docType} registrada no histórico; Sepolia não confirmou uma transação.`;
               }
               break;
             }
             case "witness1": case "witness2": case "witness3":
-              if (!c!.evidences.length) throw new Error("EVIDENCE_REQUIRED: Registre uma evidência antes das confirmações.");
+              if (!c!.eventReportedAt) throw new Error("EVENT_REQUIRED: Comunique o evento antes das confirmações.");
+              if (!JURISDICTION_RULES[c!.jurisdiction].requiredEvidenceTypes.every(type => c!.evidences.some(e => e.docType === type))) throw new Error("EVIDENCE_REQUIRED: Registre todos os documentos exigidos pela jurisdição.");
               engine.confirmAsWitness(actor, id, body.version); break;
             case "review": case "reject": engine.analystReview(actor, id, body.action === "review" ? "APPROVED" : "REJECTED", body.note || ""); break;
             case "contest": engine.contestCase(actor, id, body.note || "Contestação fictícia para avaliação."); break;

@@ -27,6 +27,7 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
     state: "AGUARDANDO_REVISAO_HUMANA",
     lockVersion: 4,
     createdByActorId: "actor-titular-01",
+    eventReportedAt: "2026-11-28T10:30:00.000Z",
     beneficiaries: [
       { id: "b1", syntheticCode: "SILVA-01", displayName: "Maria (Fictícia)", basisPoints: 5000 },
       {
@@ -57,6 +58,15 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
         submittedAt: "2026-11-28T11:00:00.000Z",
         txHashTestnet: "",
       },
+      {
+        id: "ev-silva-02",
+        docType: "TERMO_CONFERENCIA",
+        fileName: "termo_conferencia_ficticio_silva.txt",
+        sha3_512: sha3_512("TERMO-CONFERENCIA-FICTICIO-SILVA-V1"),
+        submittedByActorId: "actor-benef-01",
+        submittedAt: "2026-11-28T11:05:00.000Z",
+        txHashTestnet: "",
+      },
     ],
     witnessConfirmations: [
       {
@@ -85,6 +95,7 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
     state: "EM_CONFERENCIA",
     lockVersion: 2,
     createdByActorId: "actor-titular-01",
+    eventReportedAt: "2026-11-29T09:00:00.000Z",
     beneficiaries: [
       { id: "o1", syntheticCode: "OLIV-01", displayName: "Clara (Fictícia)", basisPoints: 6000 },
       { id: "o2", syntheticCode: "OLIV-02", displayName: "Lucas (Fictício)", basisPoints: 4000 },
@@ -93,7 +104,7 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
     evidences: [
       {
         id: "ev-oliv-01",
-        docType: "COMUNICACAO_EVENTO",
+        docType: "COMPROVACAO_VINCULO",
         fileName: "comunicacao_evento_ficticia_oliveira.txt",
         sha3_512: docHashOliveira,
         submittedByActorId: "actor-benef-01",

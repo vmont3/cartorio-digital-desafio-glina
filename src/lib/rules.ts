@@ -15,6 +15,7 @@ export const JURISDICTION_RULES: Record<JurisdictionCode, JurisdictionRule> = {
       "Comunicação fictícia de evento sucessório",
       "Comprovação sintética de vínculo",
     ],
+    requiredEvidenceTypes: ["COMPROVACAO_VINCULO"],
     requiredIndependentConfirmations: 2,
     requiresHumanAnalystReview: false,
     contestationWindowHours: 24,
@@ -33,6 +34,7 @@ export const JURISDICTION_RULES: Record<JurisdictionCode, JurisdictionRule> = {
       "Comprovação sintética de vínculo",
       "Termo fictício de conferência",
     ],
+    requiredEvidenceTypes: ["COMPROVACAO_VINCULO", "TERMO_CONFERENCIA"],
     requiredIndependentConfirmations: 2,
     requiresHumanAnalystReview: true,
     contestationWindowHours: 48,
@@ -100,13 +102,14 @@ export function validateBeneficiaries(
 export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
   const rule = JURISDICTION_RULES[c.jurisdiction];
   const hasEvidence = c.evidences.length > 0;
+  const missingEvidence = rule.requiredEvidenceTypes.filter((type) => !c.evidences.some((e) => e.docType === type));
   const distinctWitnesses = new Set(c.witnessConfirmations.map((w) => w.witnessActorId)).size;
   const hasRequiredWitnesses = distinctWitnesses >= rule.requiredIndependentConfirmations;
   const isContested = c.state === "CONTESTADO" || Boolean(c.contestation);
   const hasAnalystApproval = c.analystReview?.decision === "APPROVED";
 
-  // Camada 1: Autenticidade documental
-  const documentAuthentic = {
+  // Registrar o hash demonstra integridade do conteúdo, não identidade ou autenticidade jurídica.
+  const evidenceRecorded = {
     passed: hasEvidence,
     detail: hasEvidence
       ? `Evidência registrada por hash SHA3-512 (${c.evidences.length} registro(s)). Isso não comprova identidade nem autenticidade jurídica do documento.`
@@ -125,6 +128,8 @@ export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
     };
   } else if (c.analystReview?.decision === "REJECTED") {
     jurisdictionRuleValid = { passed: false, blockingRuleCode: "REVIEW_REJECTED", detail: "O analista recusou a liberação. Consulte o parecer e solicite nova análise." };
+  } else if (!c.eventReportedAt || missingEvidence.length > 0) {
+    jurisdictionRuleValid = { passed: false, blockingRuleCode: "REQUIRED_EVIDENCE_MISSING", detail: !c.eventReportedAt ? "Comunique o evento sucessório antes da análise." : `Evidências pendentes: ${missingEvidence.join(", ")}.` };
   } else if (!hasRequiredWitnesses) {
     jurisdictionRuleValid = {
       passed: false,
@@ -147,7 +152,7 @@ export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
   // Camada 3: Autorizacao operacional
   const isAlreadyExecuted = c.state === "EXECUTADO";
   const canExecuteNow =
-    documentAuthentic.passed &&
+    evidenceRecorded.passed &&
     jurisdictionRuleValid.passed &&
     !isContested &&
     !isAlreadyExecuted &&
@@ -159,11 +164,11 @@ export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
       ? "Execução única já concluída e registrada com proteção de idempotência."
       : canExecuteNow
       ? "Operação liberada para execução por ator com papel EXECUTOR (segregado do solicitante e do analista)."
-      : "Execução bloqueada até cumprimento integral das camadas de autenticidade, regra da jurisdição e revisão.",
+      : "Execução bloqueada até o registro das evidências e o cumprimento das regras da jurisdição.",
   };
 
   return {
-    documentAuthentic,
+    evidenceRecorded,
     jurisdictionRuleValid,
     operationAuthorized,
     canExecuteNow,

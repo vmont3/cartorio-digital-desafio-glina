@@ -35,6 +35,7 @@ export interface JurisdictionRule {
   version: string;
   label: string;
   requiredDocuments: string[];
+  requiredEvidenceTypes: DocumentEvidence["docType"][];
   requiredIndependentConfirmations: number;
   requiresHumanAnalystReview: boolean;
   contestationWindowHours: number;
@@ -126,7 +127,7 @@ export interface SuccessionCase {
 }
 
 export interface DecisionBreakdown {
-  documentAuthentic: {
+  evidenceRecorded: {
     passed: boolean;
     detail: string;
   };
