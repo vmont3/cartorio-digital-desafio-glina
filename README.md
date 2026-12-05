@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/readme/abertura.svg" width="1200" alt="Cartório Digital: uma sucessão precisa deixar um caminho verificável." /></p>
 
-<p align="center"><strong>Idealização e autoria</strong><br />Vinicius Monteiro<br /><sub>Participação individual · Equipe Quantum Cert — Certificadora Phigital Privada</sub></p>
+<p align="center"><strong>Idealização e autoria</strong><br />Vinicius Monteiro<br /><sub>Participação individual · Vmont</sub></p>
 
 <p align="center"><a href="https://github.com/vmont3/cartorio-digital-quantum-cert">Código-fonte</a> · <a href="https://cartorio-digital-quantum-cert.vercel.app/">Experimentar a demonstração</a> · <a href="https://cartorio-digital-quantum-cert.vercel.app/apresentacao.html">Assistir à apresentação</a></p>
 
@@ -68,7 +68,7 @@ Os testes automatizados verificam distribuição, versionamento, segregação de
 
 ## Autoria e materiais
 
-Idealização e autoria: **Vinicius Monteiro**, participação individual pela **Equipe Quantum Cert — Certificadora Phigital Privada**. A concepção e estrutura inicial do projeto tiveram apoio do Gemini; implementação e revisão assistidas pelo Codex em VS Code. As imagens da Lina foram obtidas na seção de recursos do evento Hacklab Glina, como material opcional disponibilizado para os projetos.
+Idealização e autoria: **Vinicius Monteiro**, participante individual identificado na submissão como **Vmont**. A concepção e estrutura inicial do projeto tiveram apoio do Gemini; implementação e revisão assistidas pelo Codex em VS Code. As imagens da Lina foram obtidas na seção de recursos do evento Hacklab Glina, como material opcional disponibilizado para os projetos.
 
 O edital do Hacklab define os direitos e licenças aplicáveis à submissão e à premiação; esta identificação de autoria não os substitui nem altera seus termos. A licença de bibliotecas e recursos de terceiros deve ser conferida conforme o edital. A autoria do código do projeto e o uso de materiais do evento são apresentados separadamente.
 
@@ -78,4 +78,4 @@ Este repositório não concede, por conta própria, uma licença geral de reprod
 
 O repositório e a demonstração pública precisam ser conferidos sem login em janela privada antes do envio. A entrega na plataforma do desafio também exige preencher os campos próprios — resumo, demonstração, repositório, tecnologias, apresentação e declaração de ferramentas de IA — e concluir o envio. Este README não substitui esses campos. A apresentação curta está disponível em [`public/apresentacao.html`](public/apresentacao.html) e também na rota `/apresentacao.html` da demonstração publicada.
 
-<p align="center"><sub>Cartório Digital · Hacklab Glina · Desafio D–6<br />Idealização e autoria: Vinicius Monteiro · Quantum Cert</sub></p>
+<p align="center"><sub>Cartório Digital · Hacklab Glina · Desafio D–6<br />Idealização e autoria: Vinicius Monteiro · Vmont</sub></p>

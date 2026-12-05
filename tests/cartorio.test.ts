@@ -69,6 +69,26 @@ describe("Desafio 06 · Cartório Digital (Regras, OWASP, Concorrência e Idempo
     ).toThrow(/DUPLICATE_WITNESS_BLOCKED/);
   });
 
+  it("aceita quórum de duas entre três testemunhas distintas", () => {
+    const created = cartorioEngine.createCase(DEMO_ACTORS.TITULAR, {
+      familyLabel: "Família Quórum",
+      jurisdiction: "JURISDICAO_A",
+      totalQuotas: 10,
+      quotaUnitValueBrl: 750,
+      beneficiaries: [{ syntheticCode: "Q-01", displayName: "Pessoa fictícia", basisPoints: 10000 }],
+    });
+    cartorioEngine.reportEvent(DEMO_ACTORS.BENEFICIARIO, created.id);
+    cartorioEngine.submitEvidence(DEMO_ACTORS.BENEFICIARIO, created.id, {
+      docType: "COMPROVACAO_VINCULO",
+      fileName: "comprovante-ficticio",
+      sha3_512: sha3_512("evidencia quórum"),
+    });
+    cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_1, created.id);
+    cartorioEngine.confirmAsWitness(DEMO_ACTORS.TESTEMUNHA_3, created.id);
+    expect(cartorioEngine.getCase(created.id)?.witnessConfirmations).toHaveLength(2);
+    expect(cartorioEngine.getCase(created.id)?.state).toBe("APROVADO_EXECUCAO");
+  });
+
   it("mantém Caso B pendente mesmo com 2 testemunhas até haver revisão de analista (Regra B.3)", () => {
     expect(() =>
       cartorioEngine.executeSuccession(

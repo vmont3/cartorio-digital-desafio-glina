@@ -3,6 +3,7 @@ export type Role =
   | "BENEFICIARIO"
   | "TESTEMUNHA_1"
   | "TESTEMUNHA_2"
+  | "TESTEMUNHA_3"
   | "ANALISTA"
   | "EXECUTOR"
   | "AUDITOR";
@@ -51,7 +52,6 @@ export interface DocumentEvidence {
   submittedByActorId: string;
   submittedAt: string;
   txHashTestnet?: string;
-  authentic: boolean;
 }
 
 export interface WitnessConfirmation {

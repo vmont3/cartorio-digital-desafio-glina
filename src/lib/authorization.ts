@@ -22,6 +22,7 @@ const PERMISSION_MATRIX: Record<Role, ActionName[]> = {
   BENEFICIARIO: ["REPORT_SUCCESSION_EVENT", "UPLOAD_EVIDENCE", "CONTEST_CASE"],
   TESTEMUNHA_1: ["CONFIRM_AS_WITNESS"],
   TESTEMUNHA_2: ["CONFIRM_AS_WITNESS"],
+  TESTEMUNHA_3: ["CONFIRM_AS_WITNESS"],
   ANALISTA: ["ANALYST_REVIEW", "VIEW_AUDIT_TRAIL"],
   EXECUTOR: ["EXECUTE_SUCCESSION", "VIEW_AUDIT_TRAIL"],
   AUDITOR: ["VIEW_AUDIT_TRAIL"],
@@ -49,6 +50,11 @@ export const DEMO_ACTORS: Record<Role, ActorContext> = {
     actorId: "actor-witness-02",
     role: "TESTEMUNHA_2",
     label: "Testemunha 2 (Independente)",
+  },
+  TESTEMUNHA_3: {
+    actorId: "actor-witness-03",
+    role: "TESTEMUNHA_3",
+    label: "Testemunha 3 (Independente)",
   },
   ANALISTA: {
     actorId: "actor-analyst-01",

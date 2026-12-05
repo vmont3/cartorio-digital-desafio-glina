@@ -99,7 +99,7 @@ export function validateBeneficiaries(
 
 export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
   const rule = JURISDICTION_RULES[c.jurisdiction];
-  const hasAuthenticDoc = c.evidences.some((e) => e.authentic);
+  const hasEvidence = c.evidences.length > 0;
   const distinctWitnesses = new Set(c.witnessConfirmations.map((w) => w.witnessActorId)).size;
   const hasRequiredWitnesses = distinctWitnesses >= rule.requiredIndependentConfirmations;
   const isContested = c.state === "CONTESTADO" || Boolean(c.contestation);
@@ -107,9 +107,9 @@ export function evaluateCaseDecision(c: SuccessionCase): DecisionBreakdown {
 
   // Camada 1: Autenticidade documental
   const documentAuthentic = {
-    passed: hasAuthenticDoc,
-    detail: hasAuthenticDoc
-      ? `Documento fictício verificado por hash SHA3-512 (${c.evidences.length} evidência(s)). Autenticidade técnica não substitui a validação da regra nem resolve disputa de herança.`
+    passed: hasEvidence,
+    detail: hasEvidence
+      ? `Evidência registrada por hash SHA3-512 (${c.evidences.length} registro(s)). Isso não comprova identidade nem autenticidade jurídica do documento.`
       : "Nenhuma evidência documental fictícia ancorada até o momento.",
   };
 

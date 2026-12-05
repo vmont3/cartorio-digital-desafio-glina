@@ -56,7 +56,6 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
         submittedByActorId: "actor-benef-01",
         submittedAt: "2026-11-28T11:00:00.000Z",
         txHashTestnet: "",
-        authentic: true,
       },
     ],
     witnessConfirmations: [
@@ -100,7 +99,6 @@ function makeInitialSeed(): { cases: SuccessionCase[]; auditLogs: AuditLogEntry[
         submittedByActorId: "actor-benef-01",
         submittedAt: "2026-11-29T09:30:00.000Z",
         txHashTestnet: "",
-        authentic: true,
       },
     ],
     witnessConfirmations: [
@@ -430,7 +428,6 @@ export class CartorioEngine {
       submittedByActorId: actor.actorId,
       submittedAt: new Date().toISOString(),
       txHashTestnet: "",
-      authentic: true,
     };
 
     c.evidences.push(evidence);
